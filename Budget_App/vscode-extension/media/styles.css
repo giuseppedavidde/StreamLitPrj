@@ -132,8 +132,8 @@ code { background: rgba(255,255,255,.06); padding: 1px 5px; border-radius: 5px; 
 .stat-grid .metric-card { padding: 8px 10px; }
 .stat-grid .metric-value { font-size: 15px; }
 
-.chart { width: 100%; min-height: 320px; }
-.gauge { width: 100%; min-height: 280px; }
+.chart { width: 100%; min-height: 320px; overflow: hidden; }
+.gauge { width: 100%; min-height: 280px; overflow: hidden; }
 .month-grid { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: 16px; }
 .gauge-wrap { display: flex; flex-direction: column; }
 .net-highlight { text-align: center; font-size: 22px; font-weight: 700; margin-top: -8px; }

@@ -229,6 +229,56 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
   );
   root.append(filters.section);
 
+  // Month KPI + gauge
+  const monthCard = card('📅 Mese selezionato', `Riferimento: ${refMonthIt} ${selected.Year}`);
+  const gaugeDiv = el('div', { className: 'gauge' });
+  const expensesOnly = activeExpenseColumns.map((column) => ({
+    column,
+    value: num(selected, column),
+  }));
+  const topCategory = [...expensesOnly].sort((a, b) => b.value - a.value)[0];
+  const usciteVista = state.filters.capex ? selected.totaleSpeseVista : selected.totaleUscite;
+  monthCard.body.append(
+    el('div', { className: 'month-grid' }, [
+      el('div', { className: 'gauge-wrap' }, [
+        gaugeDiv,
+        el('div', {
+          className: `net-highlight ${selected.redditoMenoSpese > 0 ? 'up' : 'down'}`,
+          text: fmtEur(selected.redditoMenoSpese),
+        }),
+      ]),
+      el('div', {}, [
+        el('div', { className: 'metric-grid three' }, [
+          metric('Entrate Totali', fmtEur(selected.totaleEntrate), 'Incassato', 'up'),
+          metric('Uscite Totali', fmtEur(usciteVista), '- Speso', 'down'),
+          metric('Spese in conto capitale (capex)', fmtEur(selected.totaleCapex), 'CAPEX', 'flat'),
+        ]),
+        el('div', { className: 'critical' }, [
+          el('h3', { text: '⚠️ Categoria Critica' }),
+          el('p', {
+            text: topCategory
+              ? `${topCategory.column}: ${fmtEur(topCategory.value)}`
+              : 'Nessuna spesa nel mese.',
+          }),
+          el('div', { className: 'progress' }, [
+            el('div', {
+              className: 'progress-bar',
+              attrs: {
+                style: `width:${Math.min(
+                  topCategory && selected.totaleEntrate ? topCategory.value / selected.totaleEntrate : 0,
+                  1,
+                ) * 100}%`,
+              },
+            }),
+          ]),
+          el('p', { className: 'muted', text: 'Pressione sul Budget' }),
+        ]),
+      ]),
+    ]),
+  );
+  root.append(monthCard.section);
+  charts.gaugeChart(gaugeDiv, selected.risparmioPct);
+
   // Top metrics
   const top = card('💎 Patrimonio e investimenti');
   const growthDelta = hasGrowth
@@ -365,55 +415,6 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
   root.append(investCard.section);
   charts.investedCharts(investDiv, asc);
 
-  // Month KPI + gauge
-  const monthCard = card('📅 Mese selezionato', `Riferimento: ${refMonthIt} ${selected.Year}`);
-  const gaugeDiv = el('div', { className: 'gauge' });
-  const expensesOnly = activeExpenseColumns.map((column) => ({
-    column,
-    value: num(selected, column),
-  }));
-  const topCategory = [...expensesOnly].sort((a, b) => b.value - a.value)[0];
-  const usciteVista = state.filters.capex ? selected.totaleSpeseVista : selected.totaleUscite;
-  monthCard.body.append(
-    el('div', { className: 'month-grid' }, [
-      el('div', { className: 'gauge-wrap' }, [
-        gaugeDiv,
-        el('div', {
-          className: `net-highlight ${selected.redditoMenoSpese > 0 ? 'up' : 'down'}`,
-          text: fmtEur(selected.redditoMenoSpese),
-        }),
-      ]),
-      el('div', {}, [
-        el('div', { className: 'metric-grid three' }, [
-          metric('Entrate Totali', fmtEur(selected.totaleEntrate), 'Incassato', 'up'),
-          metric('Uscite Totali', fmtEur(usciteVista), '- Speso', 'down'),
-          metric('Spese in conto capitale (capex)', fmtEur(selected.totaleCapex), 'CAPEX', 'flat'),
-        ]),
-        el('div', { className: 'critical' }, [
-          el('h3', { text: '⚠️ Categoria Critica' }),
-          el('p', {
-            text: topCategory
-              ? `${topCategory.column}: ${fmtEur(topCategory.value)}`
-              : 'Nessuna spesa nel mese.',
-          }),
-          el('div', { className: 'progress' }, [
-            el('div', {
-              className: 'progress-bar',
-              attrs: {
-                style: `width:${Math.min(
-                  topCategory && selected.totaleEntrate ? topCategory.value / selected.totaleEntrate : 0,
-                  1,
-                ) * 100}%`,
-              },
-            }),
-          ]),
-          el('p', { className: 'muted', text: 'Pressione sul Budget' }),
-        ]),
-      ]),
-    ]),
-  );
-  root.append(monthCard.section);
-  charts.gaugeChart(gaugeDiv, selected.risparmioPct);
 
   // Cash flow
   let trendRows = asc.filter((row) => row.DateObj.getTime() <= selected.DateObj.getTime());

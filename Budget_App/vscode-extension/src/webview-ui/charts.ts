@@ -15,8 +15,51 @@ declare global {
   }
 }
 
-const FONT = { color: '#e6edf3', family: 'system-ui, sans-serif', size: 12 };
+const TEXT_COLOR = '#e6edf3';
+const MUTED_COLOR = '#8b98a9';
+const GRID_COLOR = 'rgba(255,255,255,0.07)';
+const ZERO_COLOR = 'rgba(255,255,255,0.2)';
+const FONT = { color: TEXT_COLOR, family: 'system-ui, -apple-system, sans-serif', size: 12 };
+const TICK_FONT = { color: MUTED_COLOR, size: 11 };
+const AXIS_TITLE_FONT = { color: MUTED_COLOR, size: 12 };
+export const HOVER_LABEL = {
+  bgcolor: '#1b222c',
+  bordercolor: '#3d4757',
+  font: { color: TEXT_COLOR, size: 13, family: FONT.family },
+  align: 'left',
+  namelength: -1,
+};
 const CONFIG = { displayModeBar: false, responsive: true };
+
+/** Month step between two x-axis ticks, so that labels do not repeat or crowd. */
+export function monthTickStep(count: number): number {
+  if (count <= 12) return 1;
+  if (count <= 24) return 2;
+  if (count <= 48) return 3;
+  if (count <= 96) return 6;
+  return 12;
+}
+
+/** Short label for an axis or a legend. The full label stays in the hover text. */
+export function shortLabel(label: string, max = 16): string {
+  const base = label.replace(/\s*\(.*\)\s*$/, '').trim() || label;
+  return base.length <= max ? base : `${base.slice(0, max - 1).trimEnd()}…`;
+}
+
+/** Short labels that stay unique. If two short labels are equal, the function returns the full labels. */
+export function uniqueShortLabels(labels: readonly string[], max = 16): string[] {
+  const short = labels.map((label) => shortLabel(label, max));
+  return new Set(short).size === short.length ? short : [...labels];
+}
+
+/** Slice text for the donut: percent with one decimal for large slices, empty text for small slices. */
+export function donutTexts(values: readonly number[], minShare = 0.04): string[] {
+  const total = values.reduce((sum, value) => sum + value, 0);
+  return values.map((value) => {
+    const share = total > 0 ? value / total : 0;
+    return share >= minShare ? `${(share * 100).toFixed(1)}%` : '';
+  });
+}
 
 function plot(element: HTMLElement, data: unknown[], layout: Record<string, unknown>): void {
   if (!window.Plotly) {
@@ -26,15 +69,23 @@ function plot(element: HTMLElement, data: unknown[], layout: Record<string, unkn
   void window.Plotly.react(element, data, layout, CONFIG);
 }
 
-function baseLayout(extra: Record<string, unknown> = {}): Record<string, unknown> {
+export function baseLayout(extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    template: 'plotly_dark',
     paper_bgcolor: 'rgba(0,0,0,0)',
     plot_bgcolor: 'rgba(0,0,0,0)',
     font: FONT,
-    margin: { l: 48, r: 16, t: 24, b: 36 },
+    margin: { l: 56, r: 24, t: 36, b: 48, pad: 4 },
     hovermode: 'x unified',
-    legend: { orientation: 'h', y: 1.12, font: { size: 11 } },
+    hoverlabel: HOVER_LABEL,
+    legend: {
+      orientation: 'h',
+      x: 0,
+      xanchor: 'left',
+      y: 1.02,
+      yanchor: 'bottom',
+      font: { size: 11, color: TEXT_COLOR },
+      bgcolor: 'rgba(0,0,0,0)',
+    },
     ...extra,
   };
 }
@@ -43,16 +94,53 @@ function isoDates(rows: readonly { DateStr: string }[]): string[] {
   return rows.map((row) => `${row.DateStr}-01`);
 }
 
-function monthAxis(): Record<string, unknown> {
-  return { type: 'date', tickformat: '%b %Y', gridcolor: 'rgba(255,255,255,0.06)' };
+function spikeStyle(): Record<string, unknown> {
+  return {
+    showspikes: true,
+    spikemode: 'across',
+    spikesnap: 'cursor',
+    spikethickness: 1,
+    spikedash: 'dot',
+    spikecolor: 'rgba(230,237,243,0.25)',
+  };
 }
 
-function yAxis(title: string, side?: 'right'): Record<string, unknown> {
+export function monthAxis(count: number): Record<string, unknown> {
   return {
-    title: { text: title, font: { size: 11 } },
-    gridcolor: 'rgba(255,255,255,0.06)',
-    zerolinecolor: 'rgba(255,255,255,0.15)',
-    ...(side === 'right' ? { overlaying: 'y', side: 'right', showgrid: false } : {}),
+    type: 'date',
+    tickformat: '%b %Y',
+    hoverformat: '%B %Y',
+    dtick: `M${monthTickStep(count)}`,
+    ticklabelmode: 'instant',
+    tickfont: TICK_FONT,
+    gridcolor: GRID_COLOR,
+    linecolor: GRID_COLOR,
+    automargin: true,
+    ...spikeStyle(),
+  };
+}
+
+export function categoryAxis(): Record<string, unknown> {
+  return {
+    type: 'category',
+    tickfont: TICK_FONT,
+    gridcolor: GRID_COLOR,
+    linecolor: GRID_COLOR,
+    automargin: true,
+    ...spikeStyle(),
+  };
+}
+
+export function yAxis(title: string, side?: 'right'): Record<string, unknown> {
+  return {
+    title: { text: title, font: AXIS_TITLE_FONT, standoff: 10 },
+    tickfont: TICK_FONT,
+    gridcolor: GRID_COLOR,
+    zerolinecolor: ZERO_COLOR,
+    automargin: true,
+    ...(side === 'right'
+      ? { overlaying: 'y', side: 'right', showgrid: false, zeroline: false }
+      : {}),
   };
 }
 
@@ -88,6 +176,7 @@ export function patrimonioChart(
     },
   ];
 
+  let netAbsMax = 0;
   if (forecast.length > 0 && rows.length > 0) {
     const last = values[values.length - 1] ?? 0;
     let cumulative = last;
@@ -108,6 +197,7 @@ export function patrimonioChart(
       fUpper.push(upper);
       fLower.push(lower);
     }
+    netAbsMax = Math.max(...fNet.map((value) => Math.abs(value)), 1);
     data.push(
       {
         type: 'scatter',
@@ -116,7 +206,7 @@ export function patrimonioChart(
         x: [...fDates, ...[...fDates].reverse()],
         y: [...fUpper, ...[...fLower].reverse()],
         fill: 'toself',
-        fillcolor: 'rgba(52, 152, 219, 0.18)',
+        fillcolor: 'rgba(52, 152, 219, 0.12)',
         line: { color: 'rgba(0,0,0,0)' },
         hoverinfo: 'skip',
       },
@@ -135,8 +225,11 @@ export function patrimonioChart(
         x: fDates,
         y: fNet,
         yaxis: 'y2',
-        marker: { color: fNet.map((value) => (value >= 0 ? '#2ecc71' : '#e74c3c')) },
-        opacity: 0.35,
+        marker: {
+          color: fNet.map((value) => (value >= 0 ? '#2ecc71' : '#e74c3c')),
+          line: { width: 0 },
+        },
+        opacity: 0.25,
         hovertemplate: '%{x|%b %Y}: € %{y:,.2f}<extra></extra>',
       },
     );
@@ -155,11 +248,14 @@ export function patrimonioChart(
   }
 
   plot(element, data, baseLayout({
-    xaxis: monthAxis(),
+    xaxis: monthAxis(rows.length + forecast.length),
     yaxis: yAxis('Patrimonio (€)'),
-    yaxis2: yAxis('Netto mensile (€)', 'right'),
+    ...(netAbsMax > 0
+      ? { yaxis2: { ...yAxis('Netto mensile (€)', 'right'), range: [-netAbsMax * 1.1, netAbsMax * 3] } }
+      : {}),
+    margin: { l: 64, r: 72, t: 40, b: 48, pad: 4 },
     shapes,
-    height: 380,
+    height: 400,
   }));
 }
 
@@ -215,10 +311,9 @@ export function investedCharts(element: HTMLElement, rows: readonly DerivedRow[]
     },
   ];
   plot(element, data, baseLayout({
-    xaxis: monthAxis(),
+    xaxis: monthAxis(rows.length),
     yaxis: yAxis('€ Euro'),
     height: 300,
-    legend: { orientation: 'h', y: 1.15 },
   }));
 }
 
@@ -257,7 +352,7 @@ export function cashflowChart(
       },
     ],
     baseLayout({
-      xaxis: monthAxis(),
+      xaxis: monthAxis(rows.length),
       yaxis: yAxis('€ Euro'),
       height: 350,
       shapes: [
@@ -287,7 +382,7 @@ export function cashflowChart(
           x1: `${selectedDate}-01`,
           y0: 0,
           y1: 1,
-          line: { color: 'rgba(255,255,255,0.5)', dash: 'dash', width: 1 },
+          line: { color: 'rgba(241,196,15,0.45)', dash: 'dash', width: 1 },
         },
       ],
       annotations: [
@@ -295,6 +390,7 @@ export function cashflowChart(
           xref: 'paper',
           yref: 'y',
           x: 0,
+          xanchor: 'left',
           y: avgIncome,
           text: `Media Entrate: €${avgIncome.toFixed(0)}`,
           showarrow: false,
@@ -305,6 +401,7 @@ export function cashflowChart(
           xref: 'paper',
           yref: 'y',
           x: 0,
+          xanchor: 'left',
           y: avgExpense,
           text: `Media Uscite: €${avgExpense.toFixed(0)}`,
           showarrow: false,
@@ -322,26 +419,33 @@ export function waterfallChart(
   values: readonly number[],
   measures: readonly string[],
 ): void {
+  const shortLabels = uniqueShortLabels(labels);
   plot(
     element,
     [
       {
         type: 'waterfall',
-        x: labels,
+        x: shortLabels,
+        customdata: [...labels],
         y: values,
         measure: measures,
         textposition: 'outside',
+        cliponaxis: false,
+        textfont: { size: 11, color: TEXT_COLOR },
         connector: { line: { color: 'rgba(255,255,255,0.3)' } },
         increasing: { marker: { color: '#2ecc71' } },
         decreasing: { marker: { color: '#e74c3c' } },
         totals: { marker: { color: '#3498db' } },
-        hovertemplate: '%{x}: € %{y:,.2f}<extra></extra>',
+        hovertemplate: '%{customdata}: € %{y:,.2f}<extra></extra>',
       },
     ],
     baseLayout({
-      xaxis: { tickangle: -25 },
+      xaxis: categoryAxis(),
       yaxis: yAxis('€ Euro'),
-      height: 380,
+      height: 400,
+      showlegend: false,
+      hovermode: 'closest',
+      margin: { l: 64, r: 24, t: 32, b: 72, pad: 4 },
     }),
   );
 }
@@ -353,6 +457,8 @@ export function benchmarkChart(
   target: readonly number[],
   delta = false,
 ): void {
+  const shortCategories = uniqueShortLabels(categories);
+  const fullCategories = [...categories];
   if (delta) {
     const values = categories.map((_, index) => (actual[index] ?? 0) - (target[index] ?? 0));
     plot(
@@ -360,17 +466,20 @@ export function benchmarkChart(
       [
         {
           type: 'bar',
-          x: categories,
+          x: shortCategories,
+          customdata: fullCategories,
           y: values,
           marker: { color: values.map((value) => (value > 0 ? '#e74c3c' : '#2ecc71')) },
-          hovertemplate: '%{x}: € %{y:,.2f}<extra></extra>',
+          hovertemplate: '%{customdata}: € %{y:,.2f}<extra></extra>',
         },
       ],
       baseLayout({
-        xaxis: { tickangle: -25 },
+        xaxis: categoryAxis(),
         yaxis: yAxis('Delta €'),
         height: 350,
         showlegend: false,
+        hovermode: 'closest',
+        margin: { l: 64, r: 24, t: 32, b: 72, pad: 4 },
         shapes: [
           {
             type: 'line',
@@ -389,20 +498,31 @@ export function benchmarkChart(
   plot(
     element,
     [
-      { type: 'bar', name: 'Effettivo', x: categories, y: actual, marker: { color: '#3498db' } },
+      {
+        type: 'bar',
+        name: 'Effettivo',
+        x: shortCategories,
+        customdata: fullCategories,
+        y: actual,
+        marker: { color: '#3498db' },
+        hovertemplate: 'Effettivo: € %{y:,.2f}<extra></extra>',
+      },
       {
         type: 'bar',
         name: 'Target',
-        x: categories,
+        x: shortCategories,
+        customdata: fullCategories,
         y: target,
         marker: { color: '#95a5a6', opacity: 0.7 },
+        hovertemplate: 'Target: € %{y:,.2f}<extra></extra>',
       },
     ],
     baseLayout({
       barmode: 'group',
-      xaxis: { tickangle: -25 },
+      xaxis: categoryAxis(),
       yaxis: yAxis('€ Euro'),
       height: 350,
+      margin: { l: 64, r: 24, t: 40, b: 72, pad: 4 },
     }),
   );
 }
@@ -418,16 +538,32 @@ export function donutChart(
       {
         type: 'pie',
         hole: 0.6,
-        labels,
+        labels: uniqueShortLabels(labels, 22),
         values,
-        textinfo: 'percent',
-        hovertemplate: '%{label}: € %{value:,.2f}<extra></extra>',
+        customdata: [...labels],
+        text: donutTexts(values),
+        textinfo: 'text',
+        textposition: 'inside',
+        insidetextorientation: 'horizontal',
+        textfont: { size: 12, color: '#ffffff' },
+        sort: true,
+        marker: { line: { color: '#161b22', width: 2 } },
+        hovertemplate: '%{customdata}<br>€ %{value:,.2f} (%{percent:.1%})<extra></extra>',
       },
     ],
     baseLayout({
-      height: 350,
-      legend: { orientation: 'v', x: 1, y: 0.5, font: { size: 10 } },
-      margin: { l: 0, r: 0, t: 20, b: 0 },
+      height: 440,
+      hovermode: 'closest',
+      legend: {
+        orientation: 'h',
+        x: 0.5,
+        xanchor: 'center',
+        y: -0.05,
+        yanchor: 'top',
+        font: { size: 11, color: TEXT_COLOR },
+        bgcolor: 'rgba(0,0,0,0)',
+      },
+      margin: { l: 8, r: 8, t: 16, b: 16 },
     }),
   );
 }
@@ -451,7 +587,7 @@ export function savingsRateChart(
       },
     ],
     baseLayout({
-      xaxis: monthAxis(),
+      xaxis: monthAxis(dates.length),
       yaxis: yAxis('%'),
       height: 300,
       shapes: [
@@ -506,7 +642,7 @@ export function netChart(
       },
     ],
     baseLayout({
-      xaxis: monthAxis(),
+      xaxis: monthAxis(dates.length),
       yaxis: yAxis('€ Euro'),
       height: 350,
       shapes: [
@@ -540,12 +676,15 @@ export function heatmapChart(
         colorscale: 'RdYlGn',
         reversescale: true,
         hovertemplate: '%{y} %{x}: € %{z:,.0f}<extra></extra>',
-        colorbar: { title: '€', thickness: 12 },
+        colorbar: { title: { text: '€', font: AXIS_TITLE_FONT }, thickness: 12, tickfont: TICK_FONT },
       },
     ],
     baseLayout({
       height: 400,
-      margin: { l: 48, r: 20, t: 30, b: 30 },
+      hovermode: 'closest',
+      xaxis: { ...categoryAxis(), showspikes: false },
+      yaxis: { ...categoryAxis(), showspikes: false },
+      margin: { l: 56, r: 24, t: 24, b: 40, pad: 4 },
     }),
   );
 }
@@ -568,7 +707,7 @@ export function trendCategoriesChart(
       hovertemplate: '%{x|%b %Y}: € %{y:,.2f}<extra>%{fullData.name}</extra>',
     })),
     baseLayout({
-      xaxis: monthAxis(),
+      xaxis: monthAxis(dates.length),
       yaxis: yAxis('€ Euro'),
       height: 350,
     }),
@@ -613,6 +752,7 @@ export function yoyChart(
     ],
     baseLayout({
       barmode: 'group',
+      xaxis: categoryAxis(),
       yaxis: yAxis('€ Euro'),
       height: 350,
     }),
@@ -627,14 +767,26 @@ export function gaugeChart(element: HTMLElement, value: number): void {
         type: 'indicator',
         mode: 'gauge+number+delta',
         value,
-        title: { text: 'Risparmio Mensile %', font: { size: 13 } },
-        delta: { reference: 20, increasing: { color: 'green' } },
+        title: { text: 'Risparmio Mensile %', font: { size: 13, color: TEXT_COLOR } },
+        number: { suffix: '%', valueformat: '.1f', font: { size: 34, color: TEXT_COLOR } },
+        delta: {
+          reference: 20,
+          valueformat: '.1f',
+          increasing: { color: '#2ecc71' },
+          decreasing: { color: '#e74c3c' },
+        },
         gauge: {
-          axis: { range: [-100, 100], tickwidth: 1, tickcolor: 'white' },
+          axis: {
+            range: [-100, 100],
+            tickvals: [-100, -50, 0, 20, 50, 100],
+            tickwidth: 1,
+            tickcolor: MUTED_COLOR,
+            tickfont: { size: 11, color: MUTED_COLOR },
+          },
           bar: { color: value > 0 ? '#2ecc71' : '#e74c3c' },
           bgcolor: 'rgba(0,0,0,0)',
           borderwidth: 2,
-          bordercolor: '#333',
+          bordercolor: '#2b333f',
           steps: [
             { range: [-100, 0], color: '#550000' },
             { range: [0, 20], color: '#555500' },
@@ -645,8 +797,8 @@ export function gaugeChart(element: HTMLElement, value: number): void {
     ],
     {
       paper_bgcolor: 'rgba(0,0,0,0)',
-      font: { color: '#e6edf3' },
-      margin: { l: 24, r: 24, t: 48, b: 16 },
+      font: FONT,
+      margin: { l: 40, r: 40, t: 56, b: 16 },
       height: 300,
     },
   );

@@ -88,6 +88,15 @@ const clickNav = (label) => {
 send({ type: 'init', payload });
 if (!bodyText().includes('Dashboard')) throw new Error('Dashboard did not render');
 if (!bodyText().includes('PATRIMONIO TOTALE PROIETTATO')) throw new Error('KPI cards missing');
+const cardTitles = [...window.document.querySelectorAll('section.card .card-head h2')].map(
+  (node) => node.textContent ?? '',
+);
+const filtersIndex = cardTitles.findIndex((title) => title.includes('Filtri'));
+const monthIndex = cardTitles.findIndex((title) => title.includes('Mese selezionato'));
+const patrimonioIndex = cardTitles.findIndex((title) => title.includes('Patrimonio e investimenti'));
+if (!(filtersIndex >= 0 && monthIndex === filtersIndex + 1 && patrimonioIndex === monthIndex + 1)) {
+  throw new Error(`card order wrong: ${cardTitles.join(' | ')}`);
+}
 
 clickNav('Gestione Dati');
 if (!bodyText().includes('Budget Mensile')) throw new Error('Manage data did not render');

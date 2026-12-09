@@ -75,3 +75,13 @@
 - No tools, no session persistence, safe mode, restricted mode, no MCP servers, temp working directory.
 - New setting `budgetApp.claudeCode.path`.
 - Clear Italian errors: CLI not found, not signed in, usage limit reached, timeout, exit code with stderr.
+
+## 0.6.1
+
+- Dashboard charts are easier to read on the dark theme: dark hover tooltips with light text, a faint dotted hover line, readable axis fonts and automatic margins.
+- Monthly x-axes show one label for each month (fewer labels for long periods), with no repeated labels.
+- `Evoluzione Patrimonio`: the right axis is no longer cut, and the future monthly bars stay under the projection line.
+- Waterfall, benchmark and donut charts show short category names. The full name is in the tooltip.
+- The donut shows a percent only for slices of 4% or more.
+- The gauge `Risparmio Mensile %` shows the full scale from `-100` to `100`.
+- The card `📅 Mese selezionato` is now directly after `🎛️ Filtri`.
