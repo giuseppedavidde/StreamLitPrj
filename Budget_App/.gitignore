@@ -38,3 +38,6 @@ agents/*
 
 # SQLite database
 budget.db.bak*
+
+# Packaged VS Code extension
+*.vsix
