@@ -98,6 +98,39 @@ if (!(filtersIndex >= 0 && monthIndex === filtersIndex + 1 && patrimonioIndex ==
   throw new Error(`card order wrong: ${cardTitles.join(' | ')}`);
 }
 
+const DEFAULT_IDS = ['filters', 'month', 'wealth', 'runrate', 'breakdown', 'stats', 'patrimonio', 'investments', 'cashflow', 'waterfall', 'transactions', 'benchmark', 'savings', 'net-savings', 'heatmap', 'category-trend', 'yoy'];
+const cardIds = () =>
+  [...window.document.querySelectorAll('section.card[data-card-id]')].map(
+    (node) => node.dataset.cardId,
+  );
+const breakdownIndex = cardTitles.findIndex((title) => title.includes('Breakdown Spese'));
+const statsIndex = cardTitles.findIndex((title) => title.includes('Statistiche Patrimonio'));
+if (breakdownIndex < 0 || statsIndex !== breakdownIndex + 1) {
+  throw new Error(`card order wrong: ${cardTitles.join(' | ')}`);
+}
+if (cardIds().join(',') !== DEFAULT_IDS.join(',')) {
+  throw new Error(`default card ids wrong: ${cardIds().join(',')}`);
+}
+const handleCount = window.document.querySelectorAll('section.card .card-drag').length;
+if (handleCount !== 17) throw new Error(`drag handle count wrong: ${handleCount}`);
+
+const SAVED = ['yoy', 'filters', 'month', 'wealth', 'runrate', 'stats', 'patrimonio', 'investments', 'cashflow', 'waterfall', 'transactions', 'benchmark', 'savings', 'net-savings', 'category-trend', 'breakdown', 'obsolete-card'];
+send({ type: 'init', payload: { ...payload, dashboardCardOrder: SAVED } });
+const EXPECTED_SAVED = ['yoy', 'filters', 'month', 'wealth', 'runrate', 'stats', 'patrimonio', 'investments', 'cashflow', 'waterfall', 'transactions', 'benchmark', 'savings', 'net-savings', 'heatmap', 'category-trend', 'breakdown'];
+if (cardIds().join(',') !== EXPECTED_SAVED.join(',')) {
+  throw new Error(`saved order not applied: ${cardIds().join(',')}`);
+}
+const resetButton = [...window.document.querySelectorAll('button')].find((node) =>
+  (node.textContent ?? '').includes('Ordine predefinito'),
+);
+if (!resetButton) throw new Error('reset order button missing');
+resetButton.click();
+const orderMessage = posted.filter((message) => message.type === 'saveDashboardOrder').at(-1);
+if (!orderMessage || orderMessage.order.length !== 0) throw new Error('saveDashboardOrder reset not posted');
+if (cardIds().join(',') !== DEFAULT_IDS.join(',')) {
+  throw new Error(`default order not restored: ${cardIds().join(',')}`);
+}
+
 clickNav('Gestione Dati');
 if (!bodyText().includes('Budget Mensile')) throw new Error('Manage data did not render');
 if (!bodyText().includes('Target Mensili')) throw new Error('Targets editor missing');

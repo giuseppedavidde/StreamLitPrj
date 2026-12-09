@@ -2,7 +2,7 @@
   "name": "budget-app-manager",
   "displayName": "Budget App Manager",
   "description": "Dashboard, monthly budget editor, AI bank-statement import and AI assistant for personal finances.",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "publisher": "local",
   "license": "MIT",
   "private": true,

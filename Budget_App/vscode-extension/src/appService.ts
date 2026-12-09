@@ -414,6 +414,13 @@ export class BudgetAppService implements vscode.Disposable {
         case 'addManualMonth':
           await this.addManualMonth(message.year, message.month, message.mode, message.values);
           break;
+        case 'saveDashboardOrder': {
+          const order = Array.isArray(message.order)
+            ? message.order.filter((id): id is string => typeof id === 'string')
+            : [];
+          await this.context.globalState.update('dashboard.cardOrder', order.length > 0 ? order : undefined);
+          break;
+        }
         default:
           this.toast('warn', 'Comando non riconosciuto.');
       }
@@ -450,6 +457,7 @@ export class BudgetAppService implements vscode.Disposable {
         defaultTimeWindow: this.config().get<string>('defaultTimeWindow') ?? '12',
         chat: this.chatMessages,
         extensionVersion: String(this.context.extension.packageJSON.version ?? '0.1.0'),
+        dashboardCardOrder: this.context.globalState.get<string[]>('dashboard.cardOrder') ?? [],
       },
     });
     void this.sendAiConfig(true);

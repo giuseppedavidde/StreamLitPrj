@@ -94,6 +94,20 @@ code { background: rgba(255,255,255,.06); padding: 1px 5px; border-radius: 5px; 
 .card-head { padding: 12px 16px 0; }
 .card-head h2 { margin: 0; font-size: 14px; letter-spacing: .2px; }
 .card-body { padding: 12px 16px 16px; }
+.page-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.card.draggable-card { position: relative; }
+.card-head.has-handle { padding-right: 44px; }
+.card-drag {
+  position: absolute; top: 9px; right: 12px;
+  cursor: grab; user-select: none;
+  color: var(--muted); font-size: 16px; line-height: 1;
+  padding: 3px 6px; border-radius: 6px;
+}
+.card-drag:hover { color: var(--text); background: rgba(255,255,255,.07); }
+.card-drag:active { cursor: grabbing; }
+.card.dragging { opacity: .45; }
+.card.drop-before { box-shadow: 0 -4px 0 0 var(--accent), 0 4px 14px rgba(0,0,0,.18); }
+.card.drop-after { box-shadow: 0 4px 0 0 var(--accent), 0 4px 14px rgba(0,0,0,.18); }
 
 .metric-grid {
   display: grid; gap: 10px;

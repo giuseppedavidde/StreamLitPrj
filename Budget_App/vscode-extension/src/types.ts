@@ -376,6 +376,7 @@ export interface InitialState {
   defaultTimeWindow: string;
   chat: ChatMessage[];
   extensionVersion: string;
+  dashboardCardOrder?: string[];
 }
 
 export type ToastLevel = 'info' | 'warn' | 'error' | 'success';
@@ -406,6 +407,7 @@ export type WebviewMessage =
   | { type: 'loadTransactions'; monthRef: string }
   | { type: 'saveMonthly'; rows: MonthlyRow[]; deleted: MonthlyKey[] }
   | { type: 'saveTargets'; targets: Record<string, number> }
+  | { type: 'saveDashboardOrder'; order: string[] }
   | { type: 'loadMerchants' }
   | { type: 'setMerchantManual'; merchant: string; category: string }
   | { type: 'deleteMerchant'; merchant: string }

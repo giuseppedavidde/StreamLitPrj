@@ -85,3 +85,10 @@
 - The donut shows a percent only for slices of 4% or more.
 - The gauge `Risparmio Mensile %` shows the full scale from `-100` to `100`.
 - The card `📅 Mese selezionato` is now directly after `🎛️ Filtri`.
+
+## 0.7.0
+
+- The card `🍩 Breakdown Spese e dettaglio` is now directly before `📊 Statistiche Patrimonio`.
+- You can drag the dashboard cards with the handle `⠿` in the card header to change their order. A line shows where the card will go.
+- The extension saves the card order. The order stays after a refresh and after a VS Code restart.
+- New button `↺ Ordine predefinito` in the dashboard header sets the default order again.

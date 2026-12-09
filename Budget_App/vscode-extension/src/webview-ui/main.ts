@@ -79,6 +79,7 @@ const state: UiState = {
   page: initialPage(),
   window: parseWindow(persisted.window),
   selectedMonth: persisted.selectedMonth ?? '',
+  dashboardOrder: [],
   filters: persisted.filters ?? { investimenti: true, straordinarie: true, capex: false },
   classifyMode: persisted.classifyMode ?? 'hybrid',
   merchant: null,
@@ -171,6 +172,7 @@ function handleMessage(message: HostMessage): void {
       state.chat = payload.chat;
       state.defaultWindow = parseWindow(payload.defaultTimeWindow);
       state.version = payload.extensionVersion;
+      state.dashboardOrder = Array.isArray(payload.dashboardCardOrder) ? payload.dashboardCardOrder : [];
       if (!persisted.window) state.window = state.defaultWindow;
       if (!state.selectedMonth) {
         const first = payload.rows[0];

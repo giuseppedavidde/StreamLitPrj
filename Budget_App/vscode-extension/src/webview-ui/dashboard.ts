@@ -14,6 +14,7 @@ import { addMonths, buildForecast } from '../forecast';
 import { MONTHS_IT, type DistributionStats, type TimeWindow } from '../types';
 import { el, fmtEur, fmtEur0, fmtNum, fmtPct, clear } from './dom';
 import * as charts from './charts';
+import { DASHBOARD_CARD_IDS, mergeCardOrder, moveCard, type DashboardCardId, type DropPosition } from './cardOrder';
 import type { UiContext } from './context';
 
 const WINDOWS: TimeWindow[] = [3, 6, 12, 24, 'All'];
@@ -135,6 +136,17 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
     }
   }
 
+  const refreshButton = el('button', {
+    className: 'btn ghost',
+    text: '⟳ Aggiorna dati',
+    attrs: { type: 'button' },
+  });
+  const resetOrderButton = el('button', {
+    className: 'btn ghost',
+    text: '↺ Ordine predefinito',
+    title: 'Ripristina l\'ordine predefinito delle card',
+    attrs: { type: 'button' },
+  });
   const header = el('div', { className: 'page-head' }, [
     el('div', {}, [
       el('h1', { text: '📊 Dashboard' }),
@@ -143,17 +155,39 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
         text: `Storico: ${monthLabelIt(asc[0]!.DateObj)} → ${monthLabelIt(asc[asc.length - 1]!.DateObj)}`,
       }),
     ]),
-    el('button', {
-      className: 'btn ghost',
-      text: '⟳ Aggiorna dati',
-      attrs: { type: 'button' },
-    }),
+    el('div', { className: 'page-actions' }, [refreshButton, resetOrderButton]),
   ]);
-  (header.lastElementChild as HTMLElement).addEventListener('click', () => {
+  refreshButton.addEventListener('click', () => {
     ctx.post({ type: 'refreshAll' });
     ctx.toast('info', 'Aggiornamento richiesto.');
   });
+  resetOrderButton.addEventListener('click', () => {
+    state.dashboardOrder = [];
+    ctx.post({ type: 'saveDashboardOrder', order: [] });
+    ctx.renderMain();
+    ctx.toast('info', 'Ordine delle card ripristinato.');
+  });
   root.append(header);
+
+  const cardsHost = el('div', { className: 'dashboard-cards' });
+  root.append(cardsHost);
+  const sections = new Map<DashboardCardId, HTMLElement>();
+  const addCard = (id: DashboardCardId, section: HTMLElement): void => {
+    section.dataset.cardId = id;
+    section.classList.add('draggable-card');
+    const head = section.querySelector<HTMLElement>('.card-head');
+    head?.classList.add('has-handle');
+    head?.append(
+      el('span', {
+        className: 'card-drag',
+        text: '⠿',
+        title: 'Trascina per riordinare',
+        attrs: { draggable: 'true', role: 'button', 'aria-label': 'Trascina per riordinare la card' },
+      }),
+    );
+    sections.set(id, section);
+    cardsHost.append(section);
+  };
 
   // Filters
   const filters = card('🎛️ Filtri', 'I filtri modificano solo la vista, non i dati salvati.');
@@ -227,7 +261,7 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
       ]),
     ]),
   );
-  root.append(filters.section);
+  addCard('filters', filters.section);
 
   // Month KPI + gauge
   const monthCard = card('📅 Mese selezionato', `Riferimento: ${refMonthIt} ${selected.Year}`);
@@ -276,7 +310,7 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
       ]),
     ]),
   );
-  root.append(monthCard.section);
+  addCard('month', monthCard.section);
   charts.gaugeChart(gaugeDiv, selected.risparmioPct);
 
   // Top metrics
@@ -298,7 +332,7 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
       ]),
     ]),
   );
-  root.append(top.section);
+  addCard('wealth', top.section);
 
   // Run-rate
   const runrateCard = card('⚡ Run-rate & KPI (ultimi 12 mesi)', 'Media, mediana e sparkline delle ultime 12 mensilità.');
@@ -326,7 +360,7 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
       ]),
     ]),
   );
-  root.append(runrateCard.section);
+  addCard('runrate', runrateCard.section);
   charts.sparkline(sparkIncome, runrate.incomeSeries, '#2ecc71');
   charts.sparkline(sparkExpense, runrate.expenseSeries, '#e74c3c');
   charts.sparkline(sparkSavings, runrate.netSeries, '#f1c40f');
@@ -399,20 +433,20 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
       ]),
     ]),
   );
-  root.append(statsCard.section);
+  addCard('stats', statsCard.section);
 
   // Patrimonio
   const patrimonioCard = card('📈 Evoluzione Patrimonio (con proiezione 12 mesi)');
   const patrimonioDiv = el('div', { className: 'chart' });
   patrimonioCard.body.append(patrimonioDiv);
-  root.append(patrimonioCard.section);
+  addCard('patrimonio', patrimonioCard.section);
   charts.patrimonioChart(patrimonioDiv, asc, forecast.points);
 
   // Investimenti
   const investCard = card('📈 Andamento Investimenti', 'Cumulativo e flusso mensile.');
   const investDiv = el('div', { className: 'chart' });
   investCard.body.append(investDiv);
-  root.append(investCard.section);
+  addCard('investments', investCard.section);
   charts.investedCharts(investDiv, asc);
 
 
@@ -422,7 +456,7 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
   const cashCard = card('🌊 Flusso di Cassa', `${trendRows.length} mensilità visualizzate.`);
   const cashDiv = el('div', { className: 'chart' });
   cashCard.body.append(cashDiv);
-  root.append(cashCard.section);
+  addCard('cashflow', cashCard.section);
   charts.cashflowChart(cashDiv, trendRows, selected.DateStr);
 
   // Waterfall
@@ -450,7 +484,7 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
   const waterfallCard = card(`🌊 Waterfall — ${refMonthIt} ${selected.Year}`);
   const waterfallDiv = el('div', { className: 'chart' });
   waterfallCard.body.append(waterfallDiv);
-  root.append(waterfallCard.section);
+  addCard('waterfall', waterfallCard.section);
   charts.waterfallChart(waterfallDiv, wfLabels, wfValues, wfMeasures);
 
   // Breakdown + details
@@ -548,7 +582,7 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
       detailWrap,
     ]),
   );
-  root.append(breakdownCard.section);
+  addCard('breakdown', breakdownCard.section);
   if (breakdownData.length > 0) {
     charts.donutChart(donutDiv, breakdownData.map((entry) => entry.column), breakdownData.map((entry) => entry.value));
   } else {
@@ -581,7 +615,7 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
       ),
     );
   }
-  root.append(txCard.section);
+  addCard('transactions', txCard.section);
 
   // Benchmark
   const benchmarkCard = card('🎯 Benchmark: Spesa Effettiva vs Budget Pianificato');
@@ -613,11 +647,11 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
         el('div', {}, [el('p', { className: 'muted', text: 'Scostamento (verde = sotto budget)' }), deltaDiv]),
       ]),
     );
-    root.append(benchmarkCard.section);
+    addCard('benchmark', benchmarkCard.section);
     charts.benchmarkChart(benchDiv, targetColumns, actual, target, false);
     charts.benchmarkChart(deltaDiv, targetColumns, actual, target, true);
   }
-  if (targetColumns.length === 0) root.append(benchmarkCard.section);
+  if (targetColumns.length === 0) addCard('benchmark', benchmarkCard.section);
 
   // Savings advanced
   const savingsCard = card('🏆 Analisi Risparmio Avanzata');
@@ -679,7 +713,7 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
       ]),
     ]),
   );
-  root.append(savingsCard.section);
+  addCard('savings', savingsCard.section);
   charts.savingsRateChart(
     rateDiv,
     asc.map((row) => `${row.DateStr}-01`),
@@ -690,7 +724,7 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
   const netCard = card('💶 Risparmio Netto Mensile', 'Barre mensili e media mobile a 6 mesi.');
   const netDiv = el('div', { className: 'chart' });
   netCard.body.append(netDiv);
-  root.append(netCard.section);
+  addCard('net-savings', netCard.section);
   charts.netChart(
     netDiv,
     asc.map((row) => `${row.DateStr}-01`),
@@ -702,7 +736,7 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
   const heatCard = card('🗓️ Heatmap Spese Mensili (Anno × Mese)');
   const heatDiv = el('div', { className: 'chart' });
   heatCard.body.append(heatDiv);
-  root.append(heatCard.section);
+  addCard('heatmap', heatCard.section);
   const years = [...new Set(asc.map((row) => row.Year))].sort((a, b) => a - b);
   const matrix = years.map((year) => {
     const rowValues: (number | null)[] = [];
@@ -718,7 +752,7 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
   const trendCard = card('📊 Trend Spese per Categoria', 'Top 5 categorie + Altro.');
   const trendDiv = el('div', { className: 'chart' });
   trendCard.body.append(trendDiv);
-  root.append(trendCard.section);
+  addCard('category-trend', trendCard.section);
   const totals = activeExpenseColumns.map((column) => ({
     column,
     total: asc.reduce((sum, row) => sum + num(row, column), 0),
@@ -745,7 +779,7 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
   const yoyCard = card(`🔁 Confronto Anno su Anno — ${refMonthIt}`);
   const yoyDiv = el('div', { className: 'chart' });
   yoyCard.body.append(yoyDiv);
-  root.append(yoyCard.section);
+  addCard('yoy', yoyCard.section);
   const targetYears = [selected.Year - 2, selected.Year - 1, selected.Year];
   const yoyRows = asc
     .filter((row) => row.Month === selected.Month && targetYears.includes(row.Year))
@@ -757,6 +791,95 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
     yoyRows.map((row) => row.totaleUscite),
     yoyRows.map((row) => row.redditoMenoSpese),
   );
+
+  applyCardOrder(cardsHost, sections, mergeCardOrder(state.dashboardOrder, DASHBOARD_CARD_IDS));
+  enableCardDrag(cardsHost, ctx);
+}
+
+function applyCardOrder(
+  host: HTMLElement,
+  sections: ReadonlyMap<string, HTMLElement>,
+  order: readonly string[],
+): void {
+  for (const id of order) {
+    const section = sections.get(id);
+    if (section) host.append(section);
+  }
+}
+
+function enableCardDrag(host: HTMLElement, ctx: UiContext): void {
+  let draggedId: string | null = null;
+  const cardOf = (target: EventTarget | null): HTMLElement | null => {
+    if (!(target instanceof Element)) return null;
+    const section = target.closest<HTMLElement>('section.card[data-card-id]');
+    return section && section.parentElement === host ? section : null;
+  };
+  const clearIndicators = (): void => {
+    for (const node of host.querySelectorAll('.drop-before, .drop-after')) {
+      node.classList.remove('drop-before', 'drop-after');
+    }
+  };
+  const dropTarget = (event: DragEvent): { section: HTMLElement; position: DropPosition } | null => {
+    const section = cardOf(event.target);
+    if (!section || section.dataset.cardId === draggedId) return null;
+    const rect = section.getBoundingClientRect();
+    return { section, position: event.clientY < rect.top + rect.height / 2 ? 'before' : 'after' };
+  };
+
+  host.addEventListener('dragstart', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element) || !target.classList.contains('card-drag')) return;
+    const section = cardOf(target);
+    const id = section?.dataset.cardId;
+    if (!section || !id) return;
+    draggedId = id;
+    section.classList.add('dragging');
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', id);
+      event.dataTransfer.setDragImage(section, 24, 16);
+    }
+  });
+  host.addEventListener('dragover', (event) => {
+    if (!draggedId) return;
+    const target = dropTarget(event);
+    clearIndicators();
+    if (!target) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    target.section.classList.add(target.position === 'before' ? 'drop-before' : 'drop-after');
+  });
+  host.addEventListener('dragleave', (event) => {
+    const next = event.relatedTarget;
+    if (!(next instanceof Node) || !host.contains(next)) clearIndicators();
+  });
+  host.addEventListener('drop', (event) => {
+    const dragged = draggedId;
+    if (!dragged) return;
+    const target = dropTarget(event);
+    clearIndicators();
+    const targetId = target?.section.dataset.cardId;
+    if (!target || !targetId) return;
+    event.preventDefault();
+    const cards = [...host.querySelectorAll<HTMLElement>(':scope > section.card[data-card-id]')];
+    const byId = new Map(cards.map((section) => [section.dataset.cardId ?? '', section]));
+    const next = moveCard(
+      cards.map((section) => section.dataset.cardId ?? ''),
+      dragged,
+      targetId,
+      target.position,
+    );
+    applyCardOrder(host, byId, next);
+    ctx.state.dashboardOrder = next;
+    ctx.post({ type: 'saveDashboardOrder', order: next });
+    const moved = byId.get(dragged);
+    if (moved) charts.resizeCharts(moved);
+  });
+  host.addEventListener('dragend', () => {
+    clearIndicators();
+    for (const node of host.querySelectorAll('.dragging')) node.classList.remove('dragging');
+    draggedId = null;
+  });
 }
 
 function simpleTable(headers: readonly string[], rows: readonly (readonly string[])[]): HTMLElement {

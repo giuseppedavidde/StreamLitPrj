@@ -11,6 +11,7 @@ declare global {
         config?: unknown,
       ) => Promise<unknown>;
       purge: (element: HTMLElement) => void;
+      Plots?: { resize: (element: HTMLElement) => unknown };
     };
   }
 }
@@ -30,6 +31,14 @@ export const HOVER_LABEL = {
   namelength: -1,
 };
 const CONFIG = { displayModeBar: false, responsive: true };
+
+export function resizeCharts(container: HTMLElement): void {
+  const plots = window.Plotly?.Plots;
+  if (!plots) return;
+  for (const node of container.querySelectorAll<HTMLElement>('.js-plotly-plot')) {
+    void Promise.resolve(plots.resize(node)).catch(() => undefined);
+  }
+}
 
 /** Month step between two x-axis ticks, so that labels do not repeat or crowd. */
 export function monthTickStep(count: number): number {

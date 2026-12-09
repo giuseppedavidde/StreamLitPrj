@@ -27,6 +27,7 @@ export interface UiState {
   page: Page;
   window: TimeWindow;
   selectedMonth: string;
+  dashboardOrder: string[];
   filters: {
     investimenti: boolean;
     straordinarie: boolean;
