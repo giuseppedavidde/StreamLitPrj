@@ -73,7 +73,7 @@ describe('CloudManager', () => {
     );
     const restored = await valid.restore();
     expect(restored.ok).toBe(true);
-    expect(restored.bytes?.equals(sqlite)).toBe(true);
+    expect(Buffer.from(restored.bytes ?? new Uint8Array()).equals(sqlite)).toBe(true);
 
     const invalid = new CloudManager(
       { token: 't', repo: 'owner/repo', branch: 'main', path: 'budget.db', csvPath: 'b.csv' },
@@ -141,6 +141,37 @@ describe('CloudManager.fetchCsv', () => {
       'https://raw.githubusercontent.com/giuseppedavidde/StreamLitPrj/main/Budget_App/budget_database.csv',
     );
     expect(calls[0]?.auth).toBeUndefined();
+  });
+
+  it('sends no headers on the raw URL request when the user agent is empty', async () => {
+    const inits: Array<RequestInit | undefined> = [];
+    const manager = new CloudManager(
+      {
+        token: '',
+        userAgent: '',
+        repo: 'owner/repo',
+        branch: 'main',
+        path: 'budget.db',
+        csvPath: 'budget_database.csv',
+      },
+      (async (_url: string | URL | Request, init?: RequestInit) => {
+        inits.push(init);
+        return new Response('Year,MonthNum,Month\n2026,9,September\n', { status: 200 });
+      }) as typeof fetch,
+    );
+    const result = await manager.fetchCsv();
+    expect(result.ok).toBe(true);
+    expect(inits[0]?.headers).toBeUndefined();
+  });
+
+  it.each([404, 401])('tells the user to set a token when the anonymous read gives %i', async (status) => {
+    const manager = new CloudManager(
+      { token: '', repo: 'owner/private', branch: 'main', path: 'budget.db', csvPath: 'b.csv' },
+      (async () => new Response('Not Found', { status })) as typeof fetch,
+    );
+    const result = await manager.fetchCsv();
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain('token');
   });
 
   it('rejects a CSV without a Year header', async () => {

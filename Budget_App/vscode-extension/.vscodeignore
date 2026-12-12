@@ -17,3 +17,5 @@ package-lock.json
 media/styles.css
 media/examples/**
 dist/pdf.sandbox.mjs
+dist-web/**
+web/**

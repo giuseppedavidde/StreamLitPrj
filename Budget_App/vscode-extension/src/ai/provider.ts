@@ -62,7 +62,8 @@ export class AiProvider implements StreamingLlmClient {
     this.model = normalizeModel(config.provider, config.model || PROVIDER_MODELS[config.provider][0] || '');
     this.apiKey = apiKey;
     this.timeoutMs = options.timeoutMs ?? 300_000;
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    // Wrap the global fetch: a browser rejects fetch called with another `this`.
+    this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
     if (!this.model) throw new Error(`Nessun modello configurato per ${config.provider}.`);
     if (requiresApiKey(config.provider) && !this.apiKey) {
       throw new Error(
@@ -257,6 +258,8 @@ export function envKeyFor(provider: ProviderType): string {
     case 'llamacpp':
       return 'LLAMACPP_API_KEY';
     case 'claudecode':
+      return '';
+    case 'puterjs':
       return '';
     default:
       return '';

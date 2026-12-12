@@ -27,6 +27,7 @@ import {
   parseLetterMappings,
   type BatchItem,
 } from './classify';
+import type { PdfAssets } from './pdf';
 import { merchantKeys } from './merchant';
 import {
   monthNameEnglish,
@@ -47,7 +48,7 @@ export interface BankImportOptions {
   llm: LlmClientLike | null;
   progress?: (percent: number, message: string) => void;
   onLlmMapping?: (keys: string[], category: string) => void;
-  pdfAssetsDir: string;
+  resolvePdfAssets?: () => PdfAssets;
   sourceName: string;
 }
 
@@ -235,7 +236,7 @@ function isoDate(date: Date): string {
 }
 
 export async function processBankFile(
-  data: Buffer,
+  data: Uint8Array,
   fileName: string,
   options: BankImportOptions,
 ): Promise<ImportResultPayload> {
@@ -254,7 +255,8 @@ export async function processBankFile(
       );
     }
     const { extractPdfText } = await import('./pdf');
-    const extracted = await extractPdfText(data, options.pdfAssetsDir);
+    if (!options.resolvePdfAssets) throw new Error('Risorse PDF.js non configurate.');
+    const extracted = await extractPdfText(data, options.resolvePdfAssets());
     if (!extracted.text.trim()) {
       throw new Error('Il PDF non contiene testo estraibile (potrebbe essere una scansione).');
     }

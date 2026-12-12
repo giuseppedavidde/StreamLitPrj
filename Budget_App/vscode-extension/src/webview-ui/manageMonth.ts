@@ -170,18 +170,19 @@ export function renderManageMonth(root: HTMLElement, ctx: UiContext): void {
     '📂 Importa da Estratto Conto Banca (AI)',
     'Carica il file della banca (CSV o PDF). L’AI estrarrà e categorizzerà le spese.',
   );
-  const fileInput = el('input', { className: 'hidden', attrs: { type: 'file', accept: '.csv,.pdf' } }) as HTMLInputElement;
+  const fileInput = el('input', { className: 'hidden', attrs: { type: 'file', accept: '.csv,.pdf,text/csv,application/pdf' } }) as HTMLInputElement;
   fileInput.addEventListener('change', () => {
     const file = fileInput.files?.[0];
     if (file) void readFile(file, ctx);
   });
 
+  const isWeb = ctx.state.platform === 'web';
   const dropZone = el('div', { className: 'drop-zone' }, [
     el('div', { className: 'drop-icon', text: '📄' }),
-    el('div', { className: 'drop-title', text: 'Trascina qui il file CSV o PDF' }),
+    el('div', { className: 'drop-title', text: isWeb ? 'Scegli il file CSV o PDF' : 'Trascina qui il file CSV o PDF' }),
     el('div', { className: 'muted', text: pendingFile ? `Selezionato: ${pendingFile.name}` : 'oppure scegli un file dal disco' }),
   ]);
-  const browse = el('button', { className: 'btn', text: 'Sfoglia file', attrs: { type: 'button' } });
+  const browse = el('button', { className: 'btn', text: isWeb ? '📂 Scegli file' : 'Sfoglia file', attrs: { type: 'button' } });
   browse.addEventListener('click', () => fileInput.click());
   dropZone.append(browse);
   dropZone.addEventListener('dragover', (event) => {

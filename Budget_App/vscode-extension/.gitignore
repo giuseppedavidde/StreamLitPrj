@@ -7,3 +7,4 @@ budget.db
 budget.db.bak
 budget_database.csv
 *.log
+dist-web/

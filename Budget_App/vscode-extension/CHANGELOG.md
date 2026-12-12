@@ -92,3 +92,11 @@
 - You can drag the dashboard cards with the handle `⠿` in the card header to change their order. A line shows where the card will go.
 - The extension saves the card order. The order stays after a refresh and after a VS Code restart.
 - New button `↺ Ordine predefinito` in the dashboard header sets the default order again.
+
+## 0.8.0
+
+- New default data repository for cloud sync: `giuseppedavidde/Data_for_Analysis` (private). The budget data no longer lives in the public repository `giuseppedavidde/StreamLitPrj`. Change `budgetApp.cloud.repo` if you use another repository.
+- A private repository needs the GitHub token also for read access. If the anonymous CSV read returns `404` or `401`, the message tells you to save a token.
+- New web app (GitHub Pages) from the same source as the extension: Dashboard, Gestione Dati, Gestione Mese and AI import. No AI chat.
+- New provider `puterjs` (Puter.js, no API key) for the web app. The web app also has Gemini, Groq and OpenRouter.
+- Internal: a platform layer (`src/core`, `src/platform`, `src/web`) replaces the direct use of `vscode` and `node:fs` in the shared code. `iconv-lite` is no longer a dependency. The extension behavior does not change.

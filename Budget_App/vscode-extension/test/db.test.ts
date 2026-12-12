@@ -2,7 +2,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BudgetDb } from '../src/db';
+import type { BudgetDb } from '../src/db';
+import { openFileDb } from '../src/platform/fileDbStorage';
 import type { MonthlyRow } from '../src/types';
 
 const wasmPath = resolve('node_modules/sql.js/dist/sql-wasm.wasm');
@@ -46,7 +47,7 @@ async function openDb(dir: string, name = 'budget.db'): Promise<BudgetDb> {
       ]),
     );
   }
-  return BudgetDb.open({ dbPath: join(dir, name), seedPath, wasmPath });
+  return openFileDb({ dbPath: join(dir, name), seedPath, wasmPath });
 }
 
 afterEach(() => {
@@ -138,11 +139,11 @@ describe('BudgetDb', () => {
     january.Alimentari = 123.45;
     db.saveData([january]);
     const csvPath = join(dir, 'budget_database.csv');
-    db.exportToCsv(csvPath);
+    writeFileSync(csvPath, db.exportCsvText(), 'utf8');
     expect(readFileSync(csvPath, 'utf8')).toContain('2025,1,January');
 
     const db2 = await openDb(dir, 'copy.db');
-    expect(db2.migrateFromCsv(csvPath)).toBe(1);
+    expect(db2.migrateFromCsvText(readFileSync(csvPath))).toBe(1);
     expect(db2.loadData()[0]?.Alimentari).toBe(123.45);
     db.close();
     db2.close();

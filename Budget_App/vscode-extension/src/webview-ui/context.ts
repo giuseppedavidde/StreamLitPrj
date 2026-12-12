@@ -12,6 +12,7 @@ import type {
   TransactionRecord,
   WebviewMessage,
 } from '../types';
+import type { UiActions } from './transport';
 
 export type Page = 'dashboard' | 'data' | 'month' | 'chat';
 
@@ -41,6 +42,9 @@ export interface UiState {
   cloudStatus: string;
   chatStreaming: { requestId: string; text: string } | null;
   version: string;
+  platform: 'vscode' | 'web';
+  providers: ProviderType[];
+  features: { chat: boolean };
 }
 
 export interface UiContext {
@@ -50,6 +54,7 @@ export interface UiContext {
   renderMain: () => void;
   renderAll: () => void;
   persist: () => void;
+  actions: UiActions;
 }
 
 export interface PersistedState {

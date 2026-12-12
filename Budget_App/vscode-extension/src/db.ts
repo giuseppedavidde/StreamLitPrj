@@ -1,5 +1,3 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
 import initSqlJs, { type BindParams, type Database } from 'sql.js';
 import {
   BUDGET_COLUMNS,
@@ -66,10 +64,23 @@ CREATE TABLE IF NOT EXISTS merchant_categories (
 );
 `;
 
+export interface DbStorage {
+  /** Human-readable location, shown in the UI as the database file. */
+  readonly location: string;
+  read(): Promise<Uint8Array | null>;
+  /** Persists the bytes. A browser storage can write asynchronously. */
+  write(bytes: Uint8Array): void;
+  /** Copies the last persisted bytes to the backup slot. Errors are ignored. */
+  backup(): void;
+  /** Keeps a copy of unreadable bytes before a new empty database replaces them. */
+  quarantine(): void;
+  stats(): { sizeKb: number; backupTime: string | null };
+}
+
 export interface DbOpenOptions {
-  dbPath: string;
-  seedPath: string;
-  wasmPath: string;
+  storage: DbStorage;
+  locateWasm: (file: string) => string;
+  merchantSeed?: unknown;
 }
 
 type SqlRow = Record<string, unknown>;
@@ -90,19 +101,14 @@ export class BudgetDb {
   }
 
   static async open(options: DbOpenOptions): Promise<BudgetDb> {
-    mkdirSync(dirname(options.dbPath), { recursive: true });
-    const SQL = await initSqlJs({ locateFile: () => options.wasmPath });
+    const SQL = await initSqlJs({ locateFile: options.locateWasm });
     let database: Database;
-    if (existsSync(options.dbPath)) {
+    const stored = await options.storage.read();
+    if (stored) {
       try {
-        database = new SQL.Database(readFileSync(options.dbPath));
+        database = new SQL.Database(stored);
       } catch {
-        const corrupt = `${options.dbPath}.corrupt-${Date.now()}`;
-        try {
-          copyFileSync(options.dbPath, corrupt);
-        } catch {
-          // ignore
-        }
+        options.storage.quarantine();
         database = new SQL.Database();
       }
     } else {
@@ -110,17 +116,13 @@ export class BudgetDb {
     }
     const instance = new BudgetDb(database, options, SQL);
     instance.initSchema();
-    instance.seedMerchantsFromJson(options.seedPath);
+    if (options.merchantSeed !== undefined) instance.seedMerchants(options.merchantSeed);
     instance.persist();
     return instance;
   }
 
   get dbPath(): string {
-    return this.options.dbPath;
-  }
-
-  get exportPath(): string {
-    return `${this.options.dbPath}.sqlite-export`;
+    return this.options.storage.location;
   }
 
   private initSchema(): void {
@@ -163,30 +165,11 @@ export class BudgetDb {
   }
 
   private backup(): void {
-    if (existsSync(this.options.dbPath)) {
-      try {
-        copyFileSync(this.options.dbPath, `${this.options.dbPath}.bak`);
-      } catch {
-        // A failed backup must not block the write; the next one will retry.
-      }
-    }
+    this.options.storage.backup();
   }
 
   private persist(): void {
-    const bytes = this.db.export();
-    const target = this.options.dbPath;
-    const temp = `${target}.tmp`;
-    writeFileSync(temp, bytes);
-    try {
-      renameSync(temp, target);
-    } catch {
-      try {
-        unlinkSync(target);
-      } catch {
-        // ignore
-      }
-      renameSync(temp, target);
-    }
+    this.options.storage.write(this.db.export());
   }
 
   private transactional(action: () => void): void {
@@ -253,7 +236,7 @@ export class BudgetDb {
     this.persist();
   }
 
-  exportToCsv(filePath: string): void {
+  exportCsvText(): string {
     const rows = this.loadData();
     const data = rows.map((row) =>
       BUDGET_COLUMNS.map((column) => {
@@ -261,14 +244,13 @@ export class BudgetDb {
         return Number(row[column]) || 0;
       }),
     );
-    writeFileSync(filePath, toCsv(BUDGET_COLUMNS, data), 'utf8');
+    return toCsv(BUDGET_COLUMNS, data);
   }
 
-  migrateFromCsv(csvPath: string, force = false): number {
-    if (!existsSync(csvPath)) return 0;
+  migrateFromCsvText(content: string | Uint8Array, force = false): number {
     const count = this.count('monthly_budget');
     if (count > 0 && !force) return 0;
-    const table = parseCsvTable(readFileSync(csvPath));
+    const table = parseCsvTable(content);
     if (table.records.length === 0) return 0;
     const present = BUDGET_COLUMNS.filter((column) => table.headers.includes(column));
     if (present.length === 0) return 0;
@@ -471,15 +453,8 @@ export class BudgetDb {
     return changed;
   }
 
-  seedMerchantsFromJson(path: string): number {
-    if (!existsSync(path)) return 0;
+  seedMerchants(data: unknown): number {
     if (this.getMerchantCount() > 0) return 0;
-    let data: unknown;
-    try {
-      data = JSON.parse(readFileSync(path, 'utf8')) as unknown;
-    } catch {
-      return 0;
-    }
     if (!Array.isArray(data)) return 0;
     this.backup();
     const now = nowIso();
@@ -505,28 +480,12 @@ export class BudgetDb {
   }
 
   getDbInfo(): DbInfo {
-    let size = 0;
-    if (existsSync(this.options.dbPath)) {
-      try {
-        size = statSync(this.options.dbPath).size / 1024;
-      } catch {
-        size = 0;
-      }
-    }
-    let backupTime: string | null = null;
-    const backup = `${this.options.dbPath}.bak`;
-    if (existsSync(backup)) {
-      try {
-        backupTime = formatLocalDateTime(statSync(backup).mtime);
-      } catch {
-        backupTime = null;
-      }
-    }
+    const stats = this.options.storage.stats();
     return {
-      dbPath: this.options.dbPath,
-      dbSizeKb: size,
+      dbPath: this.options.storage.location,
+      dbSizeKb: stats.sizeKb,
       rowCount: this.count('monthly_budget'),
-      lastBackupTime: backupTime,
+      lastBackupTime: stats.backupTime,
       transactionCount: this.count('transactions'),
       merchantCount: this.count('merchant_categories'),
     };
@@ -541,14 +500,11 @@ export class BudgetDb {
     }
   }
 
-  readBytes(): Buffer {
-    if (existsSync(this.options.dbPath)) {
-      return readFileSync(this.options.dbPath);
-    }
-    return Buffer.from(this.db.export());
+  readBytes(): Uint8Array {
+    return this.db.export();
   }
 
-  restoreFromBytes(bytes: Buffer | Uint8Array): void {
+  restoreFromBytes(bytes: Uint8Array): void {
     this.backup();
     const next = new this.sql.Database(new Uint8Array(bytes));
     this.db.close();
@@ -574,7 +530,7 @@ export function nowIso(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
 }
 
-function formatLocalDateTime(date: Date): string {
+export function formatLocalDateTime(date: Date): string {
   const pad = (value: number): string => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }

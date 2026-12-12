@@ -190,7 +190,6 @@ describe('classification mode selection', () => {
           throw new Error('LLM non deve essere chiamato per BILLA');
         },
       },
-      pdfAssetsDir: '.',
       sourceName: 'statement.csv',
     });
     expect(result.rows[0]?.newCategory).toBe('Alimentari');
@@ -214,7 +213,6 @@ describe('classification mode selection', () => {
           return '{"0":"A","1":"B"}';
         },
       },
-      pdfAssetsDir: '.',
       sourceName: 'statement.csv',
     });
     expect(calls).toBe(1);

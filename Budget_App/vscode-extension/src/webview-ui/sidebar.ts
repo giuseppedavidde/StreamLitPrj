@@ -1,7 +1,6 @@
 import {
   PROVIDER_LABELS,
   PROVIDER_MODELS,
-  PROVIDER_TYPES,
   type ProviderType,
   type TimeWindow,
 } from '../types';
@@ -27,8 +26,12 @@ function passwordInput(placeholder: string): HTMLInputElement {
   }) as HTMLInputElement;
 }
 
+// Mobile layout of the web app: the sections stay hidden until the user opens them.
+let mobileExpanded = false;
+
 export function renderSidebar(root: HTMLElement, ctx: UiContext): void {
   clear(root);
+  root.classList.toggle('expanded', mobileExpanded);
   const { state } = ctx;
 
   const brand = el('div', { className: 'brand' }, [
@@ -41,7 +44,7 @@ export function renderSidebar(root: HTMLElement, ctx: UiContext): void {
   root.append(brand);
 
   const nav = el('nav', { className: 'nav' });
-  for (const item of NAV) {
+  for (const item of NAV.filter((entry) => entry.page !== 'chat' || state.features.chat)) {
     const button = el('button', {
       className: `nav-item ${state.page === item.page ? 'active' : ''}`,
       text: item.label,
@@ -56,9 +59,20 @@ export function renderSidebar(root: HTMLElement, ctx: UiContext): void {
   }
   root.append(nav);
 
+  const sidebarToggle = el('button', {
+    className: 'btn small sidebar-toggle',
+    text: '⚙️ Filtri e impostazioni',
+    attrs: { type: 'button' },
+  });
+  sidebarToggle.addEventListener('click', () => {
+    mobileExpanded = !mobileExpanded;
+    root.classList.toggle('expanded', mobileExpanded);
+  });
+  root.append(sidebarToggle);
+
   // Time filters (mirrors the Streamlit sidebar)
   const filtersDetails = el('details', {
-    className: 'expander sidebar-expander',
+    className: 'expander sidebar-expander sidebar-section',
     attrs: { open: 'true' },
   });
   filtersDetails.append(el('summary', { text: '📅 Filtri Temporali' }));
@@ -121,12 +135,15 @@ export function renderSidebar(root: HTMLElement, ctx: UiContext): void {
   root.append(filtersDetails);
 
   // AI configuration
-  const aiDetails = el('details', { className: 'expander sidebar-expander', attrs: { open: 'true' } });
+  const aiDetails = el('details', {
+    className: 'expander sidebar-expander sidebar-section',
+    attrs: { open: 'true' },
+  });
   aiDetails.append(el('summary', { text: '🤖 AI Configuration' }));
   const aiBody = el('div', { className: 'expander-body' });
 
   const providerSelect = el('select', { className: 'control' });
-  for (const provider of PROVIDER_TYPES) {
+  for (const provider of state.providers) {
     const option = el('option', { text: PROVIDER_LABELS[provider] });
     option.value = provider;
     option.selected = provider === state.ai.provider;
@@ -180,7 +197,11 @@ export function renderSidebar(root: HTMLElement, ctx: UiContext): void {
     customModel.value = '';
   });
 
-  const keyInput = passwordInput('API key (salvata in SecretStorage)');
+  const keyInput = passwordInput(
+    state.platform === 'web'
+      ? 'API key (salvata solo in questo browser)'
+      : 'API key (salvata in SecretStorage)',
+  );
   const saveKey = el('button', { className: 'btn small', text: 'Salva key', attrs: { type: 'button' } });
   saveKey.addEventListener('click', () => {
     const value = keyInput.value.trim();
@@ -201,7 +222,42 @@ export function renderSidebar(root: HTMLElement, ctx: UiContext): void {
     state.ai.envKeyAvailable ? el('span', { className: 'muted', text: ' (fallback .env disponibile)' }) : null,
   ]);
 
-  if (state.ai.provider === 'claudecode') {
+  if (state.ai.provider === 'puterjs') {
+    const signedIn = state.ai.keySet;
+    aiBody.append(
+      field('Provider', providerSelect),
+      field('Model', modelSelect),
+      el('div', { className: 'inline-form' }, [customModel, saveModel]),
+      el('div', { className: `status-line ${signedIn ? 'ok' : 'warn'}` }, [
+        el('span', { text: signedIn ? '✅ Accesso a Puter effettuato' : '⚠️ Accesso a Puter necessario' }),
+      ]),
+    );
+    const signIn = ctx.actions.puterSignIn;
+    if (!signedIn && signIn) {
+      const signInButton = el('button', {
+        className: 'btn small',
+        text: '🔑 Accedi a Puter',
+        attrs: { type: 'button' },
+      });
+      signInButton.addEventListener('click', () => {
+        // Call signIn() before any await: the browser needs the click gesture to open the popup.
+        signIn().then(
+          () => ctx.post({ type: 'refreshAll' }),
+          (error: unknown) => {
+            const message = error instanceof Error ? error.message : String(error);
+            ctx.toast('error', `Puter: ${message}`);
+          },
+        );
+      });
+      aiBody.append(el('div', { className: 'button-row' }, [signInButton]));
+    }
+    aiBody.append(
+      el('p', {
+        className: 'hint',
+        text: 'Puter.js non richiede API key. Accedi con un account Puter (popup). Il costo dell’AI è a carico del tuo account Puter. I dati dell’estratto conto vanno a Puter e al modello scelto.',
+      }),
+    );
+  } else if (state.ai.provider === 'claudecode') {
     aiBody.append(
       field('Provider', providerSelect),
       field('Model', modelSelect),
@@ -263,7 +319,7 @@ export function renderSidebar(root: HTMLElement, ctx: UiContext): void {
   root.append(aiDetails);
 
   // Database
-  const dbDetails = el('details', { className: 'expander sidebar-expander' });
+  const dbDetails = el('details', { className: 'expander sidebar-expander sidebar-section' });
   dbDetails.append(el('summary', { text: '💾 Database' }));
   const dbBody = el('div', { className: 'expander-body' }, [
     el('div', { className: 'kv' }, [el('span', { text: 'File' }), el('code', { text: state.dbInfo.dbPath })]),
@@ -280,7 +336,7 @@ export function renderSidebar(root: HTMLElement, ctx: UiContext): void {
   root.append(dbDetails);
 
   // Cloud
-  const cloudDetails = el('details', { className: 'expander sidebar-expander' });
+  const cloudDetails = el('details', { className: 'expander sidebar-expander sidebar-section' });
   cloudDetails.append(el('summary', { text: '☁️ Cloud Sync (GitHub)' }));
   const cloudBody = el('div', { className: 'expander-body' });
   const enabled = el('input', { attrs: { type: 'checkbox' } }) as HTMLInputElement;
@@ -349,8 +405,10 @@ export function renderSidebar(root: HTMLElement, ctx: UiContext): void {
   root.append(cloudDetails);
 
   root.append(
-    el('div', { className: 'sidebar-footer' }, [
-      el('span', { text: 'Dati locali, nessuna CDN.' }),
+    el('div', { className: 'sidebar-footer sidebar-section' }, [
+      el('span', {
+        text: state.platform === 'web' ? 'Dati solo in questo browser.' : 'Dati locali, nessuna CDN.',
+      }),
       el('button', { className: 'link', text: 'Aggiorna', attrs: { type: 'button' } }),
     ]),
   );
