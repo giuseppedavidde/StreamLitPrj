@@ -35,10 +35,28 @@ jobs:
       - run: npm test
       # build:web runs check-web-dist.mjs: it fails when dist-web has a .db, .csv, .sqlite, .bak or .env file.
       - run: npm run build:web
+      # The site root redirects to the app. The app is served at /StreamLitPrj/Budget_App/.
+      - name: Assemble site
+        run: |
+          rm -rf ../../_site
+          mkdir -p ../../_site/Budget_App
+          cp -R dist-web/. ../../_site/Budget_App/
+          cat > ../../_site/index.html <<'HTML'
+          <!DOCTYPE html>
+          <html lang="it">
+          <head>
+            <meta charset="utf-8" />
+            <meta http-equiv="refresh" content="0; url=Budget_App/" />
+            <link rel="canonical" href="Budget_App/" />
+            <title>Budget App</title>
+          </head>
+          <body><a href="Budget_App/">Budget App</a></body>
+          </html>
+          HTML
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: Budget_App/vscode-extension/dist-web
+          path: _site
 
   deploy:
     needs: build

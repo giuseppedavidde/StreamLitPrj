@@ -72,7 +72,7 @@ Plotly is bundled in `dist/media/plotly.min.js`.
 
 ## Web app (GitHub Pages)
 
-The same source builds a static web app. URL: `https://giuseppedavidde.github.io/StreamLitPrj/`.
+The same source builds a static web app. URL: `https://giuseppedavidde.github.io/StreamLitPrj/Budget_App/`.
 
 Features: Dashboard, Gestione Dati, Gestione Mese and the AI import. The AI assistant chat is not in the web app.
 
