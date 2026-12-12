@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   baseLayout,
   categoryAxis,
+  compactLayout,
   donutTexts,
   monthAxis,
   monthTickStep,
@@ -76,5 +77,31 @@ describe('layout helpers', () => {
 
   it('categoryAxis has automargin', () => {
     expect(categoryAxis().automargin).toBe(true);
+  });
+});
+
+describe('compactLayout', () => {
+  it('returns the same object on wide screens', () => {
+    const layout = baseLayout();
+    expect(compactLayout(layout, 800)).toBe(layout);
+  });
+
+  it('shrinks margins and moves the legend on narrow screens', () => {
+    const compact = compactLayout(baseLayout(), 360) as {
+      margin: { l: number; r: number };
+      dragmode: boolean;
+      legend: { y: number };
+    };
+    expect(compact.margin.l).toBeLessThanOrEqual(40);
+    expect(compact.margin.r).toBeLessThanOrEqual(12);
+    expect(compact.dragmode).toBe(false);
+    expect(compact.legend.y).toBe(-0.2);
+  });
+
+  it('keeps the legend when it is hidden', () => {
+    const compact = compactLayout(baseLayout({ showlegend: false }), 360) as {
+      legend: { y: number };
+    };
+    expect(compact.legend.y).toBe(1.02);
   });
 });

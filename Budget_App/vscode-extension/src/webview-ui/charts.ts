@@ -75,7 +75,37 @@ function plot(element: HTMLElement, data: unknown[], layout: Record<string, unkn
     element.textContent = 'Plotly non disponibile';
     return;
   }
-  void window.Plotly.react(element, data, layout, CONFIG);
+  const width = element.clientWidth || element.parentElement?.clientWidth || window.innerWidth;
+  const finalLayout = document.body.classList.contains('web') ? compactLayout(layout, width) : layout;
+  void window.Plotly.react(element, data, finalLayout, CONFIG);
+}
+
+/** Layout changes for narrow screens in the web app. */
+export function compactLayout(layout: Record<string, unknown>, width: number): Record<string, unknown> {
+  if (width >= 520) return layout;
+  const margin = (layout.margin ?? {}) as Record<string, number>;
+  const compact: Record<string, unknown> = {
+    ...layout,
+    margin: {
+      ...margin,
+      l: Math.min(margin.l ?? 40, 40),
+      r: Math.min(margin.r ?? 12, 12),
+    },
+    font: { ...((layout.font as Record<string, unknown> | undefined) ?? {}), size: 10 },
+    dragmode: false,
+  };
+  if (layout.legend && layout.showlegend !== false) {
+    compact.legend = {
+      ...(layout.legend as Record<string, unknown>),
+      orientation: 'h',
+      x: 0,
+      xanchor: 'left',
+      y: -0.2,
+      yanchor: 'top',
+      font: { size: 10, color: TEXT_COLOR },
+    };
+  }
+  return compact;
 }
 
 export function baseLayout(extra: Record<string, unknown> = {}): Record<string, unknown> {

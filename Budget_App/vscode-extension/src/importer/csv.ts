@@ -1,19 +1,14 @@
-import iconv from 'iconv-lite';
 import { MONTHS_EN } from '../types';
 
-export function decodeBuffer(buffer: Buffer | Uint8Array): string {
-  const bytes = Buffer.from(buffer);
+export function decodeBuffer(buffer: Uint8Array): string {
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     return text.replace(/^\uFEFF/, '');
   } catch {
     // not UTF-8, continue
   }
-  try {
-    return iconv.decode(bytes, 'cp1252');
-  } catch {
-    return iconv.decode(bytes, 'latin1');
-  }
+  return new TextDecoder('windows-1252').decode(bytes);
 }
 
 export function detectDelimiter(text: string): string {
@@ -90,7 +85,7 @@ export interface CsvTable {
   records: Record<string, string>[];
 }
 
-export function parseCsvTable(buffer: Buffer | Uint8Array | string): CsvTable {
+export function parseCsvTable(buffer: Uint8Array | string): CsvTable {
   const text = typeof buffer === 'string' ? buffer : decodeBuffer(buffer);
   const rows = parseCsv(text);
   if (rows.length === 0) return { headers: [], records: [] };

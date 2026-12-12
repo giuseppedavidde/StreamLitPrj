@@ -303,3 +303,23 @@ textarea.control { resize: vertical; }
     border-bottom: 1px solid var(--border);
   }
 }
+
+/* Web app only (body.web): narrow screens and touch. */
+.sidebar-toggle { display: none; }
+@media (max-width: 760px) {
+  body.web { height: auto; }
+  body.web .app { display: block; height: auto; }
+  body.web .sidebar { max-height: none; position: sticky; top: 0; z-index: 50; }
+  body.web .nav { flex-direction: row; overflow-x: auto; gap: 6px; }
+  body.web .nav-item { white-space: nowrap; flex: 1 1 0; width: auto; min-width: 0; padding: 8px 6px; text-align: center; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  body.web .sidebar-toggle { display: block; width: 100%; }
+  body.web .sidebar:not(.expanded) .sidebar-section { display: none; }
+  body.web .sidebar.expanded { max-height: 80vh; overflow-y: auto; }
+  body.web .main { padding: 10px; }
+  body.web .toasts { left: 10px; right: 10px; bottom: 10px; max-width: none; }
+}
+@media (pointer: coarse) {
+  body.web .btn, body.web .nav-item, body.web .control { min-height: 40px; }
+  body.web input, body.web select, body.web textarea { font-size: 16px; }
+  body.web .card-drag { display: none; }
+}

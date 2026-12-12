@@ -1,7 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { BudgetDb } from '../src/db';
+import { openFileDb } from '../src/platform/fileDbStorage';
+import { resolveNodePdfAssets } from '../src/importer/pdfNode';
 import { extractPdfText } from '../src/importer/pdf';
 import { processBankFile } from '../src/importer/bankImporter';
 import { decodeBuffer } from '../src/importer/csv';
@@ -63,7 +64,7 @@ async function main(): Promise<void> {
       seedPath,
       JSON.stringify([{ merchant: 'BILLA', category: 'Alimentari', confidence: 0.9 }]),
     );
-    const db = await BudgetDb.open({
+    const db = await openFileDb({
       dbPath: join(dir, 'budget.db'),
       seedPath,
       wasmPath: resolve('dist/sql-wasm.wasm'),
@@ -80,7 +81,7 @@ async function main(): Promise<void> {
     if (decoded !== 'BILLA €') throw new Error(`cp1252 decode failed: ${decoded}`);
 
     const pdf = buildMinimalPdf('Hello Budget 123');
-    const extracted = await extractPdfText(pdf, resolve('dist'));
+    const extracted = await extractPdfText(pdf, resolveNodePdfAssets(resolve('dist')));
     if (!extracted.text.includes('Hello Budget 123')) {
       throw new Error(`PDF smoke test failed: ${JSON.stringify(extracted.text)}`);
     }
@@ -96,7 +97,7 @@ async function main(): Promise<void> {
             ? '[{"Buchungsdatum":"15.01.2025","Umsatztext":"BILLA","Betrag":"-25,50"}]'
             : '{"0":"A"}',
       },
-      pdfAssetsDir: resolve('dist'),
+      resolvePdfAssets: () => resolveNodePdfAssets(resolve('dist')),
       sourceName: 'statement.pdf',
     });
     if (imported.rows.length !== 1 || imported.rows[0]?.newCategory !== 'Alimentari') {

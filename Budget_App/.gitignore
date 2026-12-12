@@ -41,3 +41,6 @@ budget.db.bak*
 
 # Packaged VS Code extension
 *.vsix
+
+# SQLite database (budget data lives in the private repository Data_for_Analysis)
+budget.db

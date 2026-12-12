@@ -59,13 +59,57 @@ Plotly is bundled in `dist/media/plotly.min.js`.
 - GitHub Contents API backup/restore through `GITHUB_TOKEN`.
 - Uploads `budget.db` and the CSV export to the configured repo/branch/path.
 - `Scarica CSV` downloads the remote CSV and seeds an empty local database.
-  Read access works without a token for public repositories (raw URL).
+  Read access works without a token for public repositories (raw URL). A private
+  repository needs the GitHub token also for read access. If the anonymous read
+  returns `404` or `401`, the message tells you to save a token.
 - `Restore` falls back to the CSV seed when the remote DB file is missing.
 - Empty database imports the remote CSV automatically on first open. The import
   never overwrites a database that already contains rows.
-- Default paths: repo `giuseppedavidde/StreamLitPrj`, DB `Budget_App/budget.db`,
-  CSV `Budget_App/budget_database.csv`.
+- Default paths: repo `giuseppedavidde/Data_for_Analysis` (private, holds the budget data),
+  DB `Budget_App/budget.db`, CSV `Budget_App/budget_database.csv`.
+  The public repository `giuseppedavidde/StreamLitPrj` holds only code and the web page.
 - Backup now, restore, status. Tokens are never logged.
+
+## Web app (GitHub Pages)
+
+The same source builds a static web app. URL: `https://giuseppedavidde.github.io/StreamLitPrj/`.
+
+Features: Dashboard, Gestione Dati, Gestione Mese and the AI import. The AI assistant chat is not in the web app.
+
+### First use on a phone or a PC
+
+1. Open the URL.
+2. If the local database is empty and a cloud repository is set, the app downloads the CSV (`Budget_App/budget_database.csv`) from the repository. The default repository `giuseppedavidde/Data_for_Analysis` is private, so this step needs the GitHub token (step 3).
+3. Open `⚙️ Filtri e impostazioni` (phone) or the sidebar (PC). In `☁️ Cloud Sync`, save a GitHub token.
+4. Use `⬇️ Restore` to load `budget.db`. Use `⬆️ Backup ora` after changes. With this step, the phone and the PC share the same data.
+
+### GitHub token
+
+Use a fine-grained personal access token. Give it access to the repository `giuseppedavidde/Data_for_Analysis` only, with the permission `Contents: Read and write`. The page stores the token only in `localStorage` of this browser. Any person with access to this browser profile can read the token.
+
+### AI
+
+`🆓 Puter.js` is the default provider. It needs no API key. Click `🔑 Accedi a Puter` one time. A Puter popup opens. Allow popups for the page. Puter uses the "User-Pays" model: the AI usage counts against the Puter account of the user. Gemini, Groq and OpenRouter are optional. Their API keys stay only in this browser.
+
+### Privacy
+
+The transactions of a bank statement go to the selected AI provider (Puter and its model, or Gemini, Groq, OpenRouter). The site files contain no budget data. The database stays in IndexedDB of the browser. The cloud backup goes to the configured GitHub repository. Keep that repository private. If it is public, the backup is public too.
+
+### Storage limits
+
+The browser can remove IndexedDB data. Safari on iOS can remove the data of a site after 7 days without a visit. A page on the home screen keeps its data. Make a cloud backup after each import.
+
+### Install
+
+Use "Add to Home Screen" (iOS Safari) or "Install app" (Chrome). The app has no offline mode.
+
+### Local build
+
+Run `npm run build:web`, then `npm run serve:web`, then open `http://localhost:8080/`.
+
+### Repository setting (manual, one time)
+
+In GitHub, open Settings → Pages and set Source = `GitHub Actions`. After that, each push to `main` that changes `Budget_App/vscode-extension/**` publishes the site. You can also start the workflow `Budget web app (GitHub Pages)` manually. The workflow never publishes `.db` or `.csv` files: `npm run build:web` fails when `dist-web` contains one.
 
 ## AI providers
 
@@ -78,7 +122,11 @@ Plotly is bundled in `dist/media/plotly.min.js`.
 | `openrouter` | OpenAI-compatible | any OpenRouter model |
 | `puter` | OpenAI-compatible | Claude/Gemini free tier |
 | `llamacpp` | OpenAI-compatible (`http://localhost:8080/v1`) | any loaded llama-server model |
+| `puterjs` | Puter.js in the browser (web app only), no API key | `gemini-3.5-flash-lite` (default), `gpt-6-luna`, … (live list from `puter.ai.listModels()`) |
 | `claudecode` | local Claude Code CLI (`claude -p --output-format stream-json`), Claude subscription, no API key | `sonnet` (default), `opus`, `haiku`, `fable` |
+
+The `puter` row is the OpenAI-compatible endpoint with an API key, for the extension only.
+The `puterjs` row is Puter.js, for the web app only.
 
 When `opencode` is selected the extension creates an OpenCode agent with the model
 prefixed as `opencode-go/<model>` and a **300 s** timeout. The model list is fetched
@@ -135,7 +183,7 @@ Then press `F5` in VS Code (Extension Development Host) or install the packaged 
 | `budgetApp.defaultModel` | `"deepseek-v4-pro"` | default model |
 | `budgetApp.claudeCode.path` | `"claude"` | path of the Claude Code CLI used by `claudecode` |
 | `budgetApp.cloud.enabled` | `true` | enable GitHub sync |
-| `budgetApp.cloud.repo` | `"giuseppedavidde/StreamLitPrj"` | `owner/repo` |
+| `budgetApp.cloud.repo` | `"giuseppedavidde/Data_for_Analysis"` | `owner/repo` (private repository: a GitHub token is required) |
 | `budgetApp.cloud.branch` | `"main"` | branch |
 | `budgetApp.cloud.path` | `"Budget_App/budget.db"` | DB path in the repo |
 | `budgetApp.cloud.csvPath` | `"Budget_App/budget_database.csv"` | CSV path in the repo |

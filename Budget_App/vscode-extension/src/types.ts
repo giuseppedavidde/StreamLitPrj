@@ -135,7 +135,8 @@ export type ProviderType =
   | 'openrouter'
   | 'puter'
   | 'llamacpp'
-  | 'claudecode';
+  | 'claudecode'
+  | 'puterjs';
 
 export const PROVIDER_TYPES: ProviderType[] = [
   'opencode',
@@ -148,6 +149,8 @@ export const PROVIDER_TYPES: ProviderType[] = [
   'claudecode',
 ];
 
+export const WEB_PROVIDER_TYPES: ProviderType[] = ['puterjs', 'gemini', 'groq', 'openrouter'];
+
 export const PROVIDER_LABELS: Record<ProviderType, string> = {
   opencode: '🔵 OpenCode Go (CLI, low cost)',
   gemini: '☁️ Gemini (Cloud)',
@@ -157,6 +160,7 @@ export const PROVIDER_LABELS: Record<ProviderType, string> = {
   puter: '🧠 Puter (Free / Claude)',
   llamacpp: '🦙 LlamaCpp (TurboQuant, local)',
   claudecode: '🟣 Claude Code (CLI, Claude subscription)',
+  puterjs: '🆓 Puter.js (browser, senza API key)',
 };
 
 export const PROVIDER_ENV_KEY: Record<ProviderType, string> = {
@@ -168,6 +172,7 @@ export const PROVIDER_ENV_KEY: Record<ProviderType, string> = {
   puter: 'PUTER_API_KEY',
   llamacpp: 'LLAMACPP_API_KEY',
   claudecode: '',
+  puterjs: '',
 };
 
 export const PROVIDER_MODELS: Record<ProviderType, string[]> = {
@@ -230,6 +235,7 @@ export const PROVIDER_MODELS: Record<ProviderType, string[]> = {
   ],
   llamacpp: ['local-model'],
   claudecode: ['sonnet', 'opus', 'haiku', 'fable'],
+  puterjs: ['gemini-3.5-flash-lite', 'gpt-6-luna', 'gemini-3-flash-preview', 'claude-sonnet-4-6'],
   puter: [
     'claude-sonnet-4-5',
     'claude-3-7-sonnet',
@@ -377,6 +383,9 @@ export interface InitialState {
   chat: ChatMessage[];
   extensionVersion: string;
   dashboardCardOrder?: string[];
+  platform?: 'vscode' | 'web';
+  providers?: ProviderType[];
+  features?: { chat: boolean };
 }
 
 export type ToastLevel = 'info' | 'warn' | 'error' | 'success';

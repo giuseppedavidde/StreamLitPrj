@@ -1,3 +1,5 @@
+import { base64ToBytes, bytesToBase64, utf8Decode, utf8Encode } from './util/bytes';
+
 const API = 'https://api.github.com';
 
 export interface CloudSettings {
@@ -6,6 +8,8 @@ export interface CloudSettings {
   branch: string;
   path: string;
   csvPath: string;
+  /** User-Agent header value. Undefined = default. Empty string = no header. */
+  userAgent?: string;
 }
 
 export interface CloudResult {
@@ -50,7 +54,12 @@ export class CloudManager {
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
 
-  constructor(settings: CloudSettings, fetchImpl: typeof fetch = fetch, timeoutMs = 60_000) {
+  constructor(
+    settings: CloudSettings,
+    // Wrap the global fetch: a browser rejects fetch called with another `this`.
+    fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+    timeoutMs = 60_000,
+  ) {
     this.settings = normalizeSettings(settings);
     this.fetchImpl = fetchImpl;
     this.timeoutMs = timeoutMs;
@@ -82,14 +91,20 @@ export class CloudManager {
     return `https://raw.githubusercontent.com/${this.settings.repo}/${this.settings.branch}/${encoded}`;
   }
 
+  private userAgent(): string {
+    return this.settings.userAgent ?? 'budget-app-manager';
+  }
+
   private headers(): Record<string, string> {
-    return {
+    const headers: Record<string, string> = {
       Authorization: `Bearer ${this.settings.token}`,
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
       'Content-Type': 'application/json',
-      'User-Agent': 'budget-app-manager',
     };
+    const agent = this.userAgent();
+    if (agent) headers['User-Agent'] = agent;
+    return headers;
   }
 
   private async request(url: string, init: RequestInit): Promise<Response> {
@@ -140,7 +155,7 @@ export class CloudManager {
     }
   }
 
-  async backup(dbBytes: Buffer, csvText: string): Promise<CloudResult> {
+  async backup(dbBytes: Uint8Array, csvText: string): Promise<CloudResult> {
     const invalid = this.validate();
     if (invalid) return { ok: false, message: invalid };
     if (dbBytes.byteLength > 90 * 1024 * 1024) {
@@ -151,7 +166,7 @@ export class CloudManager {
     if (!dbResult.ok) return dbResult;
     const csvResult = await this.upload(
       this.settings.csvPath,
-      Buffer.from(csvText, 'utf8'),
+      utf8Encode(csvText),
       `Budget CSV backup ${stamp}`,
     );
     if (!csvResult.ok) {
@@ -160,7 +175,7 @@ export class CloudManager {
     return { ok: true, message: `Backup completato su ${this.settings.repo}@${this.settings.branch}.` };
   }
 
-  private async upload(path: string, content: Buffer, message: string): Promise<CloudResult> {
+  private async upload(path: string, content: Uint8Array, message: string): Promise<CloudResult> {
     try {
       let sha: string | undefined;
       const head = await this.request(this.contentUrl(path), {
@@ -184,7 +199,7 @@ export class CloudManager {
           headers: this.headers(),
           body: JSON.stringify({
             message,
-            content: content.toString('base64'),
+            content: bytesToBase64(content),
             branch: this.settings.branch,
             ...(sha ? { sha } : {}),
           }),
@@ -213,7 +228,10 @@ export class CloudManager {
         });
         const body = (await response.json().catch(() => ({}))) as GitHubContentResponse;
         if (response.status === 404) {
-          return { ok: false, message: `CSV non trovato: ${this.settings.csvPath}.` };
+          return {
+            ok: false,
+            message: `CSV non trovato: ${this.settings.csvPath}. Controlla repository, branch e permessi del token.`,
+          };
         }
         if (!response.ok) {
           return { ok: false, message: `GitHub HTTP ${response.status}: ${body.message ?? ''}` };
@@ -221,17 +239,22 @@ export class CloudManager {
         if (!body.content) return { ok: false, message: 'Il CSV remoto è vuoto.' };
         const decoded =
           body.encoding === 'base64'
-            ? Buffer.from(body.content.replace(/\s/g, ''), 'base64').toString('utf8')
+            ? utf8Decode(base64ToBytes(body.content))
             : body.content;
         text = decoded.replace(/^\uFEFF/, '');
         sha = body.sha;
       } else {
-        const response = await this.request(this.rawUrl(this.settings.csvPath), {
-          method: 'GET',
-          headers: { 'User-Agent': 'budget-app-manager' },
-        });
-        if (response.status === 404) {
-          return { ok: false, message: `CSV non trovato: ${this.settings.csvPath}.` };
+        // Anonymous read works only for a public repository.
+        const agent = this.userAgent();
+        const response = await this.request(
+          this.rawUrl(this.settings.csvPath),
+          agent ? { method: 'GET', headers: { 'User-Agent': agent } } : { method: 'GET' },
+        );
+        if (response.status === 404 || response.status === 401) {
+          return {
+            ok: false,
+            message: `CSV non trovato: ${this.settings.csvPath}. Se il repository è privato, salva un GitHub token nella sezione Cloud Sync.`,
+          };
         }
         if (!response.ok) {
           return { ok: false, message: `GitHub HTTP ${response.status} (accesso anonimo).` };
@@ -248,7 +271,7 @@ export class CloudManager {
     }
   }
 
-  async restore(): Promise<CloudResult & { bytes?: Buffer }> {
+  async restore(): Promise<CloudResult & { bytes?: Uint8Array }> {
     const invalid = this.validate();
     if (invalid) return { ok: false, message: invalid };
     try {
@@ -264,8 +287,8 @@ export class CloudManager {
       if (body.encoding && body.encoding !== 'base64') {
         return { ok: false, message: `Encoding non supportato: ${body.encoding}.` };
       }
-      const bytes = Buffer.from(body.content.replace(/\s/g, ''), 'base64');
-      if (bytes.length < 16 || bytes.subarray(0, 15).toString('utf8') !== 'SQLite format 3') {
+      const bytes = base64ToBytes(body.content);
+      if (bytes.length < 16 || utf8Decode(bytes.subarray(0, 15)) !== 'SQLite format 3') {
         return { ok: false, message: 'Il file remoto non è un database SQLite valido.' };
       }
       return { ok: true, message: 'Backup scaricato.', bytes, sha: body.sha, size: body.size };
