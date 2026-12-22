@@ -64,18 +64,24 @@ def collect_data_from_github(github_raw_url):
         return None
 
 def get_stock_data(isin_string):
-    try:
-        stock_ticker = isin_string
-        stock_data = yf.Ticker(stock_ticker)
-        stock_info = stock_data.info  # Effettua una richiesta per ottenere le informazioni
-        return stock_data
-    except ValueError as e:
-        print(f"Errore nel recuperare i dati per {isin_string}: {e}")
-        return None
-    except Exception as e:
-        print(f"Si è verificato un errore non previsto per {isin_string}: {e}")
-        return None
+    return yf.Ticker(isin_string)
 
+
+def get_latest_quote(symbol):
+    """
+    Return the latest closing price of a symbol and its currency.
+
+    Raises
+    ------
+    ValueError
+        If Yahoo Finance returns no price or no currency.
+    """
+    ticker = yf.Ticker(symbol)
+    closes = ticker.history(period="5d")["Close"].dropna()
+    currency = (ticker.history_metadata or {}).get("currency")
+    if closes.empty or not currency:
+        raise ValueError(f"No price data for {symbol}")
+    return float(closes.iloc[-1]), currency
 
 
 ##Return the hystorical data with date expressed as string --> Suitable for calculations
@@ -116,6 +122,14 @@ def get_stock_with_date_index_data(
             if hist_data.empty:
                 print("[ERROR] Yahoo Finance returned empty DataFrame for this ticker and date range.")
                 return pd.DataFrame(index=full_date_range, columns=["symbol","category","stock_price", "volume", "MA200", "OBV"]).assign(error="No data returned from Yahoo Finance")
+            # Yahoo usa il fuso della borsa, full_date_range no: senza questo
+            # allineamento reindex restituirebbe solo NaN
+            hist_data.index = hist_data.index.tz_localize(None).normalize()
+            # Indicatori calcolati sui giorni di borsa, prima di riempire i festivi
+            hist_data["MA200"] = hist_data["Close"].rolling(window=ma_period).mean()
+            hist_data["OBV"] = (
+                np.sign(hist_data["Close"].diff()).fillna(0) * hist_data["Volume"]
+            ).cumsum()
             hist_data = hist_data.reindex(full_date_range)
             hist_data = hist_data.infer_objects()
             hist_data.ffill(inplace=True)
@@ -127,21 +141,14 @@ def get_stock_with_date_index_data(
             hist_data_to_return["volume"] = hist_data["Volume"]
             hist_data_to_return["category"] = category
             hist_data_to_return["symbol"] = getattr(stock_data, 'ticker', str(stock_data))
-            hist_data_to_return["MA200"] = (
-                hist_data_to_return["stock_price"].rolling(window=ma_period).mean()
-            )
-            hist_data_to_return["OBV"] = np.where(
-                hist_data_to_return["stock_price"].diff() > 0,  # type: ignore
-                hist_data_to_return["volume"],
-                -hist_data_to_return["volume"],
-            )
+            hist_data_to_return["MA200"] = hist_data["MA200"]
+            hist_data_to_return["OBV"] = hist_data["OBV"]
             with warnings.catch_warnings():
                 warnings.simplefilter('ignore', FutureWarning)
                 hist_data_to_return.ffill(inplace=True)
-            # Check for all-NaN in stock_price or MA200
-            if hist_data_to_return["stock_price"].isna().all() or hist_data_to_return["MA200"].isna().all():
-                print("[ERROR] All stock_price or MA200 values are NaN after processing.")
-                hist_data_to_return["error"] = "All stock_price or MA200 are NaN"
+            if hist_data_to_return["stock_price"].isna().all():
+                print("[ERROR] All stock_price values are NaN after processing.")
+                hist_data_to_return["error"] = "All stock_price are NaN"
             return hist_data_to_return
         else:
             raise ValueError(f"stock_data must be a yf.Ticker object, got {type(stock_data)} instead.")

@@ -3,10 +3,10 @@ Streamlit Github Python Deployment Repo
 
 # Portfolio Reader
 
-Portfolio_Reader.py is a Streamlit web application designed to help users upload, analyze, and visualize their investment portfolios. The app allows users to easily import portfolio data (such as CSV or Excel files), view summary statistics, and generate interactive charts for better insights into their holdings. With an intuitive interface, Portfolio Reader makes it simple to track asset allocation, performance, and diversification.
+Portfolio_Reader.py is a Streamlit web application designed to help users upload, analyze, and visualize their investment portfolios. The app allows users to easily import portfolio data (semicolon-separated CSV files), view summary statistics, and generate interactive charts for better insights into their holdings. With an intuitive interface, Portfolio Reader makes it simple to track asset allocation, performance, and diversification.
 
 ## Features
-- Upload portfolio files (CSV, Excel)
+- Upload portfolio files (CSV, `;` separator)
 - Display portfolio summary and key metrics
 - Visualize asset allocation and performance with interactive charts
 - User-friendly Streamlit interface

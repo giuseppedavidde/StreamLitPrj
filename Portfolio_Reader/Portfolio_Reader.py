@@ -1,11 +1,10 @@
 from modules import general_utils
 from modules.general_utils import glob, os, np, pd, dt, go, sp, yf
-from modules import stock_utils
+from modules import portfolio_utils, stock_utils
 
 # from modules.llm_utils import ... (Removed)
 
 import warnings
-import atexit
 from datetime import datetime as dtm
 import requests
 import streamlit as st
@@ -24,7 +23,7 @@ except ImportError as e:
     AIProvider = None
     CloudManager = None
 
-    def render_cloud_sync_ui(DATA_FILE, is_sidebar=True):
+    def render_cloud_sync_ui(DATA_FILE, is_sidebar=True, session_data_key=None):
         st.error("Funzione Cloud UI non disponibile")
 
 
@@ -37,16 +36,10 @@ st.caption(
 DATA_FILE = "My_Portfolio.csv"
 
 
-def _cleanup_local_csv() -> None:
-    """Elimina il file CSV locale alla chiusura dell'app per evitare commit Git."""
-    if os.path.exists(DATA_FILE):
-        try:
-            os.remove(DATA_FILE)
-        except OSError:
-            pass  # Silenzioso, meglio non bloccare la chiusura
-
-
-atexit.register(_cleanup_local_csv)
+@st.cache_data(ttl=900, show_spinner=False)
+def fetch_quote(symbol):
+    """Ultimo prezzo e valuta, riletti da Yahoo al massimo ogni 15 minuti."""
+    return stock_utils.get_latest_quote(symbol)
 
 
 # --- 1. SIDEBAR: AI CONFIGURATION ---
@@ -315,212 +308,23 @@ if df_portfolio is not None:
                 elif price_per_share < 0:
                     st.error("Il prezzo non può essere negativo.")
                 else:
-                    # --- UPDATE LOGIC ---
                     try:
-                        df = df_portfolio.copy()
-
-                        # 1. Check if Ticker exists
-                        if new_ticker in df[ticker_col_name].values:
-                            idx = df.index[df[ticker_col_name] == new_ticker].tolist()[
-                                0
-                            ]
-                        else:
-                            # Append new row
-                            new_row = {col: np.nan for col in df.columns}
-                            new_row[ticker_col_name] = new_ticker
-                            new_row["Category"] = "Stock"  # Default
-                            df = pd.concat(
-                                [df, pd.DataFrame([new_row])], ignore_index=True
-                            )
-                            idx = df.index[-1]
-                            st.info(f"Nuovo Ticker {new_ticker} creato.")
-
-                        # 2. Broker specific updates (EUR ONLY)
-                        def get_val(r, c):
-                            try:
-                                return float(r[c]) if pd.notna(r[c]) else 0.0
-                            except:
-                                return 0.0
-
-                        if broker == "Trade Republic":
-                            col_invest = "TR Investment"
-                            col_shares = "TR Shares "
-                            col_avg = "TR  Average Cost"
-                        elif broker == "Flatex":
-                            col_invest = "Flatex Investment "
-                            col_shares = "Flatex Shares"
-                            col_avg = "Flatex Average Cost"
-                        else:
-                            col_invest = f"{broker} Investment"
-                            col_shares = f"{broker} Shares"
-                            col_avg = f"{broker} Average Cost"
-                            for c in [col_invest, col_shares, col_avg]:
-                                if c not in df.columns:
-                                    df[c] = np.nan
-
-                        def find_col(exact):
-                            if exact in df.columns:
-                                return exact
-                            for c in df.columns:
-                                if c.strip() == exact.strip():
-                                    return c
-                            return exact
-
-                        col_invest = find_col(col_invest)
-                        col_shares = find_col(col_shares)
-                        col_avg = find_col(col_avg)
-
-                        # --- STRICT SEGREGATED LOGIC (User Formula) ---
-
-                        # Helper for Case-Insensitive Column Lookup
-                        def find_col_ci(df, prompt_name):
-                            for c in df.columns:
-                                if c.strip().lower() == prompt_name.strip().lower():
-                                    return c
-                            return prompt_name  # Return prompt if not found (will be created)
-
-                        # Identify Columns (Robust to Casing)
-                        col_invest_eur = find_col_ci(df, "Invested (EUR)")
-                        col_cost_eur = find_col_ci(df, "Share cost (EUR)")
-
-                        col_invest_usd = find_col_ci(df, "Invested (USD)")
-                        col_cost_usd = find_col_ci(df, "Share Cost (USD)")
-
-                        # 1. Derive Current State (Bucket Model)
-                        # Read existing values
-                        cur_invest_eur = get_val(df.loc[idx], col_invest_eur)
-                        cur_cost_eur = get_val(df.loc[idx], col_cost_eur)
-
-                        cur_invest_usd = get_val(df.loc[idx], col_invest_usd)
-                        cur_cost_usd = get_val(df.loc[idx], col_cost_usd)
-
-                        # Read Broker Specific Values (Restored)
-                        cur_shares_broker = get_val(df.loc[idx], col_shares)
-                        cur_invest_broker = get_val(df.loc[idx], col_invest)
-
-                        # Derive Currency-Specific Shares (User Formula: Invested / Cost)
-                        cur_shares_eur_bucket = (
-                            cur_invest_eur / cur_cost_eur
-                            if cur_cost_eur and cur_invest_eur
-                            else 0.0
+                        df_portfolio = portfolio_utils.apply_transaction(
+                            df_portfolio,
+                            symbol=new_ticker,
+                            broker=broker,
+                            currency=currency,
+                            mode="delta" if mode == "Delta (Buy/Sell)" else "absolute",
+                            side=txn_type,
+                            shares=shares,
+                            price=price_per_share,
+                            date=txn_date.strftime("%Y-%m-%d"),
+                            symbol_column=ticker_col_name,
                         )
-                        cur_shares_usd_bucket = (
-                            cur_invest_usd / cur_cost_usd
-                            if cur_cost_usd and cur_invest_usd
-                            else 0.0
-                        )
-
-                        if mode == "Delta (Buy/Sell)":
-                            # --- DELTA LOGIC (existing) ---
-                            txn_shares = shares
-                            txn_price = price_per_share
-
-                            delta_shares = txn_shares if txn_type == "Buy" else -txn_shares
-                            delta_value = (
-                                (txn_shares * txn_price)
-                                if txn_type == "Buy"
-                                else -(txn_shares * txn_price)
-                            )
-
-                            if currency == "EUR":
-                                new_invest_eur = cur_invest_eur + delta_value
-                                new_shares_eur_bucket = max(
-                                    0, cur_shares_eur_bucket + delta_shares
-                                )
-                                if new_shares_eur_bucket > 0:
-                                    new_cost_eur = new_invest_eur / new_shares_eur_bucket
-                                else:
-                                    new_cost_eur = 0.0
-                                df.at[idx, col_invest_eur] = new_invest_eur
-                                df.at[idx, col_cost_eur] = new_cost_eur
-                                new_invest_broker = cur_invest_broker + delta_value
-                                df.at[idx, col_invest] = new_invest_broker
-                            else:
-                                new_invest_usd = cur_invest_usd + delta_value
-                                new_shares_usd_bucket = max(
-                                    0, cur_shares_usd_bucket + delta_shares
-                                )
-                                if new_shares_usd_bucket > 0:
-                                    new_cost_usd = new_invest_usd / new_shares_usd_bucket
-                                else:
-                                    new_cost_usd = 0.0
-                                df.at[idx, col_invest_usd] = new_invest_usd
-                                df.at[idx, col_cost_usd] = new_cost_usd
-
-                            new_shares_broker = max(0, cur_shares_broker + delta_shares)
-                            df.at[idx, col_shares] = new_shares_broker
-
-                            cur_total_shares = get_val(df.loc[idx], "Shares")
-                            new_total_shares = max(0, cur_total_shares + delta_shares)
-                            df.at[idx, "Shares"] = new_total_shares
-
-                            current_invest_broker_final = get_val(df.loc[idx], col_invest)
-                            if new_shares_broker > 0:
-                                df.at[idx, col_avg] = (
-                                    current_invest_broker_final / new_shares_broker
-                                )
-                            else:
-                                df.at[idx, col_avg] = 0
-
-                            success_msg = f"Aggiornato {new_ticker} ({currency})! Delta: {txn_type} {txn_shares} shares."
-
-                        else:
-                            # --- ASSOLUTO LOGIC ---
-                            new_shares = shares
-                            new_avg_cost = price_per_share
-
-                            # 1. Broker columns
-                            df.at[idx, col_shares] = new_shares
-                            df.at[idx, col_avg] = new_avg_cost
-                            df.at[idx, col_invest] = new_shares * new_avg_cost
-
-                            # 2. Global Shares = somma di tutti i broker shares
-                            broker_shares_cols = [
-                                c for c in df.columns
-                                if c.strip().endswith("Shares") and c.strip() != "Shares"
-                            ]
-                            total_shares = sum(
-                                get_val(df.loc[idx], c) for c in broker_shares_cols
-                            )
-                            df.at[idx, "Shares"] = total_shares
-
-                            if currency == "EUR":
-                                # 3. EUR bucket = somma di tutti i broker investment in EUR
-                                broker_invest_cols = [
-                                    c for c in df.columns
-                                    if "Investment" in c
-                                ]
-                                total_invested_eur = sum(
-                                    get_val(df.loc[idx], c) for c in broker_invest_cols
-                                )
-                                df.at[idx, col_invest_eur] = total_invested_eur
-                                if total_shares > 0:
-                                    df.at[idx, col_cost_eur] = (
-                                        total_invested_eur / total_shares
-                                    )
-                                else:
-                                    df.at[idx, col_cost_eur] = 0.0
-                            else:
-                                # 3. USD bucket = valore assoluto sul broker selezionato
-                                df.at[idx, col_invest_usd] = new_shares * new_avg_cost
-                                df.at[idx, col_cost_usd] = new_avg_cost
-
-                            success_msg = f"Aggiornato {new_ticker} ({currency})! Assoluto: {new_shares} shares @ {new_avg_cost}"
-
-                        df.at[idx, "Last Purchase (YY-MM-DD)"] = txn_date.strftime(
-                            "%Y-%m-%d"
-                        )
-
-                        # Save
-                        df_portfolio = df
-                        csv_buffer = io.StringIO()
-                        df_portfolio.to_csv(csv_buffer, sep=";", index=False)
-                        st.session_state[KEY_DATA] = csv_buffer.getvalue()
-                        # Salva anche su disco per il pulsante Push
-                        with open(DATA_FILE, "w", encoding="utf-8") as f:
-                            f.write(csv_buffer.getvalue())
-
-                        st.success(success_msg)
+                        csv_text = df_portfolio.to_csv(sep=";", index=False)
+                        st.session_state[KEY_DATA] = csv_text
+                        portfolio_utils.save_csv(csv_text, DATA_FILE)
+                        st.toast(f"Aggiornato {new_ticker} ({currency})", icon="✅")
                         st.rerun()
 
                     except Exception as e:
@@ -579,7 +383,7 @@ if df_portfolio is not None:
 
     if portfolio_mode == "Portfolio":
         start_date = st.sidebar.date_input(
-            "Start Date", value=today_ts.replace(year=today_ts.year - 3)
+            "Start Date", value=today_ts - pd.DateOffset(years=3)
         )
     else:
         stock_symbol = st.sidebar.text_input("Enter Stock Ticker Symbol", value="AAPL")
@@ -587,7 +391,7 @@ if df_portfolio is not None:
             "Category", ["ETF", "Crypto", "Stock"], key="sidebar_category"
         )
         start_date = st.sidebar.date_input(
-            "Start Date", value=today_ts.replace(year=today_ts.year - 3)
+            "Start Date", value=today_ts - pd.DateOffset(years=3)
         )
         stock_under_test = stock_symbol
 
@@ -595,14 +399,7 @@ if df_portfolio is not None:
     end_date_str = end_date.strftime("%Y-%m-%d")
 
     # --- Data Collection ---
-    if isinstance(stock_under_test, pd.DataFrame):
-        stock_data_object = {}
-        # Ensure Symbol column exists
-        if "Symbol" in stock_under_test.columns:
-            for symbol in stock_under_test["Symbol"]:
-                if pd.notna(symbol) and str(symbol).strip() != "":
-                    stock_data_object[symbol] = stock_utils.get_stock_data(str(symbol))
-    else:
+    if not isinstance(stock_under_test, pd.DataFrame):
         stock_data_object = stock_utils.get_stock_data(stock_under_test)
 
     # --- Main Analysis Logic ---
@@ -612,226 +409,66 @@ if df_portfolio is not None:
 
         # --- DCA and Gain Calculations ---
         st.markdown("### Portfolio DCA and Gain Analysis")
-        # USDEUR DailyRate Change
-        forex_data = None
-        if (
-            isinstance(stock_data_object, dict)
-            and "USDEUR=X" in stock_data_object
-            and stock_data_object["USDEUR=X"] is not None
-        ):
-            try:
-                forex_data = stock_data_object["USDEUR=X"].history(period="1d")
-            except Exception:
-                forex_data = None
-        latest_rate = forex_data["Close"].iloc[-1] if forex_data is not None else 1.0
-
-        # Dictionaries for calculations
-        invested_capital_usd_dict = {}
-        invested_capital_eur_dict = {}
-        invested_capital_eur_dict_today = {}
-        shares_dict = {}
-        shares_cost_dict = {}
-        shares_cost_usd_dict = {}
-        shares_value_dict = {}
-        shares_value_usd_dict = {}
-        gain_shares_absolute_value_dict = {}
-        gain_shares_percentage_dict = {}
 
         # Ensure 'Category' column
         if "Category" not in stock_under_test.columns:
             st.error("Column 'Category' missing in portfolio.")
             st.stop()
 
-        capital_by_category = {
-            cat: 0.0 for cat in stock_under_test["Category"].unique()
-        }
-        capital_by_category_today = {
-            cat: 0.0 for cat in stock_under_test["Category"].unique()
-        }
-        weight_by_symbol = {}
-        weight_by_symbol_today = {}
-        total_gain = 0.0
+        quotes = {}
+        for symbol in stock_under_test["Symbol"].dropna():
+            if str(symbol).strip() and symbol != portfolio_utils.FOREX_SYMBOL:
+                try:
+                    quotes[symbol] = fetch_quote(str(symbol))
+                except Exception as e:
+                    print(f"Prezzo non disponibile per {symbol}: {e}")
 
-        end_date_dca = end_date_str
+        rates = {"EUR": 1.0}
+        for quote_currency in {"USD"} | {c for _, c in quotes.values()}:
+            if quote_currency in rates:
+                continue
+            # Yahoo quota Londra in penny (GBp)
+            base = "GBP" if quote_currency == "GBp" else quote_currency
+            try:
+                rate = fetch_quote(f"{base}EUR=X")[0]
+                rates[quote_currency] = rate / 100 if quote_currency == "GBp" else rate
+            except Exception as e:
+                print(f"Cambio non disponibile per {quote_currency}: {e}")
 
-        for symbol in stock_under_test["Symbol"]:
-            if symbol != "USDEUR=X" and pd.notna(symbol) and str(symbol).strip() != "":
-                # Find row index
-                row = stock_under_test[stock_under_test["Symbol"] == symbol].iloc[0]
+        analysis = portfolio_utils.evaluate_portfolio(stock_under_test, quotes, rates)
+        if analysis.empty:
+            st.info("Il portafoglio non contiene titoli.")
+            st.stop()
 
-                category = row["Category"]
-                shares = float(row.get("Shares", 0))
-                invested_capital_usd = float(row.get("Invested (USD)", 0))
-                invested_capital_eur = float(row.get("Invested (EUR)", 0))
+        if "USD" not in rates:
+            st.error(
+                "Cambio USD/EUR non disponibile: le posizioni in dollari "
+                "sono escluse dai totali."
+            )
+        complete = analysis["Gain (EUR)"].notna()
+        if not complete.all():
+            st.warning(
+                "Prezzo o cambio non disponibile, titoli esclusi dai totali: "
+                + ", ".join(analysis.loc[~complete, "Symbol"])
+            )
 
-                invested_capital_usd_dict[symbol] = invested_capital_usd
-                shares_dict[symbol] = shares
+        invested_col = "BEGINNING: Invested Capital (EUR)"
+        today_col = "TODAY: Invested Capital (EUR)"
+        valued = analysis[complete]
+        capital_by_category = valued.groupby("Category")[invested_col].sum().to_dict()
+        capital_by_category_today = valued.groupby("Category")[today_col].sum().to_dict()
 
-                shares_info = None
-                if (
-                    isinstance(stock_data_object, dict)
-                    and symbol in stock_data_object
-                    and stock_data_object[symbol] is not None
-                ):
-                    try:
-                        shares_info = stock_data_object[symbol].history(period="1d")
-                    except Exception:
-                        shares_info = None
+        df_invested_capital = analysis.drop(columns="Category")
+        st.dataframe(df_invested_capital, width="stretch")
 
-                if shares_info is not None and not shares_info.empty:
-                    close_price = shares_info["Close"].iloc[-1]
-                    # Logic for USD/EUR conversion if needed
-                    # Original logic was bit custom for specific symbols or heuristic
-                    if invested_capital_usd_dict[symbol] > 0.0:
-                        shares_value_dict[symbol] = close_price * latest_rate
-                        shares_value_usd_dict[symbol] = close_price
-                    elif symbol in ["IE00BK5BQT80", "IE00BFMXXD54"]:  # EUR ETFs
-                        shares_value_dict[symbol] = close_price * latest_rate
-                        shares_value_usd_dict[symbol] = close_price
-                    else:
-                        shares_value_dict[symbol] = close_price
-                        shares_value_usd_dict[symbol] = (
-                            close_price / latest_rate if latest_rate else 0.0
-                        )
-                else:
-                    shares_value_dict[symbol] = 0.0
-                    shares_value_usd_dict[symbol] = 0.0
-
-                invested_capital_eur_dict[symbol] = (
-                    (
-                        invested_capital_usd_dict[symbol] * latest_rate
-                        + invested_capital_eur
-                    )
-                    if invested_capital_usd_dict[symbol] > 0.0
-                    else invested_capital_eur
-                )
-
-                invested_capital_eur_dict_today[symbol] = (
-                    shares * shares_value_dict[symbol]
-                )
-
-                shares_cost_dict[symbol] = (
-                    invested_capital_eur_dict[symbol] / shares_dict[symbol]
-                    if shares_dict[symbol] > 0.0
-                    else 0.0
-                )
-
-                shares_cost_usd_dict[symbol] = (
-                    shares_cost_dict[symbol] / latest_rate
-                    if latest_rate and shares_cost_dict[symbol] > 0.0
-                    else 0.0
-                )
-
-                gain_shares_absolute_value_dict[symbol] = (
-                    shares_value_dict[symbol] * shares_dict[symbol]
-                ) - invested_capital_eur_dict[symbol]
-
-                gain_shares_percentage_dict[symbol] = (
-                    (
-                        gain_shares_absolute_value_dict[symbol]
-                        / invested_capital_eur_dict[symbol]
-                    )
-                    * 100
-                    if invested_capital_eur_dict[symbol]
-                    else 0.0
-                )
-                total_gain += gain_shares_absolute_value_dict[symbol]
-
-                if category not in capital_by_category:
-                    capital_by_category[category] = 0.0
-                capital_by_category[category] += invested_capital_eur_dict[symbol]
-
-                if category not in capital_by_category_today:
-                    capital_by_category_today[category] = 0.0
-                capital_by_category_today[category] += invested_capital_eur_dict_today[
-                    symbol
-                ]
-
-                weight_by_symbol[symbol] = {
-                    "invested": invested_capital_eur_dict[symbol],
-                    "category": category,
-                }
-                weight_by_symbol_today[symbol] = {
-                    "invested": invested_capital_eur_dict_today[symbol],
-                    "category": category,
-                }
-
-        # Calculate weights logic (Original)
-        for symbol, data in weight_by_symbol.items():
-            category_total = capital_by_category[data["category"]]
-            if category_total > 0.0:
-                weight_by_symbol[symbol]["weight"] = (
-                    data["invested"] / category_total * 100
-                )
-            else:
-                weight_by_symbol[symbol]["weight"] = 0.0
-        for symbol, data in weight_by_symbol_today.items():
-            category_total_today = capital_by_category_today[data["category"]]
-            if category_total_today > 0.0:
-                weight_by_symbol_today[symbol]["weight"] = (
-                    data["invested"] / category_total_today * 100
-                )
-            else:
-                weight_by_symbol_today[symbol]["weight"] = 0.0
-
-        # DataFrame for invested capital
-        # Ensure lists are aligned
-        symbols_list = list(invested_capital_eur_dict.keys())
-
-        df_invested_capital = pd.DataFrame(
-            {
-                "Symbol": symbols_list,
-                "BEGINNING: Invested Capital (EUR)": [
-                    invested_capital_eur_dict.get(s, 0.0) for s in symbols_list
-                ],
-                "TODAY: Invested Capital (EUR)": [
-                    invested_capital_eur_dict_today.get(s, 0.0) for s in symbols_list
-                ],
-                "Shares": [shares_dict.get(s, 0.0) for s in symbols_list],
-                "Share Value (USD)": [
-                    shares_value_usd_dict.get(s, 0.0) for s in symbols_list
-                ],
-                "Share Value (EUR)": [
-                    shares_value_dict.get(s, 0.0) for s in symbols_list
-                ],
-                "Share Cost (USD)": [
-                    shares_cost_usd_dict.get(s, 0.0) for s in symbols_list
-                ],
-                "Share Cost (EUR)": [
-                    shares_cost_dict.get(s, 0.0) for s in symbols_list
-                ],
-                "Gain (EUR)": [
-                    gain_shares_absolute_value_dict.get(s, 0.0) for s in symbols_list
-                ],
-                "Gain %": [
-                    gain_shares_percentage_dict.get(s, 0.0) for s in symbols_list
-                ],
-            }
+        # Salva la tabella per il Chat Assistant
+        st.session_state["portfolio_analyzed_csv"] = df_invested_capital.to_csv(
+            index=False
         )
-        st.dataframe(df_invested_capital, use_container_width=True)
-
-        # --- Update Session State for AI Context ---
-        try:
-            # Save this dataframe as CSV string to session state for the Chat Assistant
-            import io
-
-            buf = io.StringIO()
-            df_invested_capital.to_csv(buf, index=False)
-            st.session_state["portfolio_analyzed_csv"] = buf.getvalue()
-        except Exception as e:
-            print(f"Error caching portfolio for AI: {e}")
 
         # Totals
-        eur_total = (
-            stock_under_test["Total Invested (EUR)"].astype(float).sum()
-            if "Total Invested (EUR)" in stock_under_test.columns
-            else 0
-        )  # Careful with Total columns sum vs single row
-        # In original, it seemed to take iloc[0]. Let's try to be smart.
-        # Actually in original CSV, 'Total Invested (EUR)' might be a formula or manually put value same for all?
-        # Let's rely on computed values? Or fallback to reading column if needed.
-        # Computed:
-        invested_capital_invested = sum(invested_capital_eur_dict.values())
+        invested_capital_invested = valued[invested_col].sum()
+        total_gain = valued["Gain (EUR)"].sum()
 
         st.metric("Total Invested (EUR)", f"{invested_capital_invested:,.2f}")
         st.metric("Total Return (EUR)", f"{total_gain:,.2f}")
@@ -861,7 +498,7 @@ if df_portfolio is not None:
                     "Invested Capital per Category",
                 )
                 if fig1:
-                    st.plotly_chart(fig1, use_container_width=True)
+                    st.plotly_chart(fig1, width="stretch")
 
             with c2:
                 st.markdown("#### TODAY")
@@ -871,28 +508,17 @@ if df_portfolio is not None:
                     "Value per Category",
                 )
                 if fig2:
-                    st.plotly_chart(fig2, use_container_width=True)
+                    st.plotly_chart(fig2, width="stretch")
 
         with st.expander("Show Weights by Symbol in Each Category Pie Charts"):
             for category in capital_by_category.keys():
                 if category == "Forex":
                     continue
 
-                # Logic to filter
-                cat_syms = [
-                    s for s, d in weight_by_symbol.items() if d["category"] == category
-                ]
-                cat_ws = [
-                    d["weight"]
-                    for s, d in weight_by_symbol.items()
-                    if d["category"] == category
-                ]
-
-                cat_ws_today = [
-                    d["weight"]
-                    for s, d in weight_by_symbol_today.items()
-                    if d["category"] == category
-                ]
+                in_category = valued[valued["Category"] == category]
+                cat_syms = in_category["Symbol"].tolist()
+                cat_ws = in_category[invested_col].tolist()
+                cat_ws_today = in_category[today_col].tolist()
 
                 if cat_syms and sum(cat_ws) > 0:
                     st.markdown(f"**{category}**")
@@ -902,13 +528,13 @@ if df_portfolio is not None:
                             cat_syms, cat_ws, f"BEGINNING: {category}"
                         )
                         if f3:
-                            st.plotly_chart(f3, use_container_width=True)
+                            st.plotly_chart(f3, width="stretch")
                     with col_b:
                         f4 = safe_create_pie_chart(
                             cat_syms, cat_ws_today, f"TODAY: {category}"
                         )
                         if f4:
-                            st.plotly_chart(f4, use_container_width=True)
+                            st.plotly_chart(f4, width="stretch")
 
     else:
         # SINGLE STOCK MODE
@@ -968,7 +594,6 @@ if df_portfolio is not None:
 
         if (
             stock_data_dca_values["stock_price"].isna().all()
-            or stock_data_dca_values["MA200"].isna().all()
             or "error" in stock_data_dca_values.columns
         ):
             st.error("No valid data found.")
@@ -979,11 +604,6 @@ if df_portfolio is not None:
                     stock_data_dca_values.index
                 )
             stock_data_dca_values = stock_data_dca_values.sort_index()
-
-            # Recalc MA200
-            stock_data_dca_values["MA200"] = (
-                stock_data_dca_values["stock_price"].rolling(window=ma_period).mean()
-            )
 
             fig = go.Figure()
             fig.add_trace(
@@ -1005,7 +625,7 @@ if df_portfolio is not None:
             fig.update_layout(
                 title=f"{stock_under_test} Analysis", hovermode="x unified"
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width="stretch")
 
 # --- Footer ---
 st.caption("Auto-generated Dashboard powered by Streamlit & Agents")
