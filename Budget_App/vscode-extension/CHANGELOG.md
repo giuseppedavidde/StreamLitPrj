@@ -100,3 +100,13 @@
 - New web app (GitHub Pages) from the same source as the extension: Dashboard, Gestione Dati, Gestione Mese and AI import. No AI chat.
 - New provider `puterjs` (Puter.js, no API key) for the web app. The web app also has Gemini, Groq and OpenRouter.
 - Internal: a platform layer (`src/core`, `src/platform`, `src/web`) replaces the direct use of `vscode` and `node:fs` in the shared code. `iconv-lite` is no longer a dependency. The extension behavior does not change.
+
+## 0.9.0
+
+- The dashboard follows the light or dark theme of VS Code. Light themes are now readable.
+- The heatmap goes from green (low spend) to red (high spend).
+- New animated band at the top: total wealth (investments included), liquidity and investments, savings-rate ring, and changes against the previous month, one year ago and the record. It replaces the card `💎 Patrimonio e investimenti`.
+- Fix: the runway no longer subtracts the investments two times when the filter `Investimenti` is on.
+- New card `🔎 Cosa è cambiato`: up to five short sentences about the selected month.
+- New money-flow (Sankey) chart in the card `🌊 Flusso del denaro`, for the selected month or the selected time window. The waterfall is the second tab.
+- New developer command `npm run preview`: the dashboard in a browser with synthetic data.

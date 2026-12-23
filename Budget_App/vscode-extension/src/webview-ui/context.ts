@@ -29,6 +29,8 @@ export interface UiState {
   window: TimeWindow;
   selectedMonth: string;
   dashboardOrder: string[];
+  /** Scope of the money-flow chart. Not saved. */
+  flowScope?: 'month' | 'period';
   filters: {
     investimenti: boolean;
     straordinarie: boolean;

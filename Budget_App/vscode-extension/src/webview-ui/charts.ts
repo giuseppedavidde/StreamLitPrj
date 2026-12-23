@@ -1,5 +1,7 @@
 import type { DerivedRow } from '../metrics';
 import type { ForecastPoint } from '../types';
+import { readPalette } from './theme';
+import type { Flow } from './flow';
 
 declare global {
   interface Window {
@@ -16,20 +18,21 @@ declare global {
   }
 }
 
-const TEXT_COLOR = '#e6edf3';
-const MUTED_COLOR = '#8b98a9';
-const GRID_COLOR = 'rgba(255,255,255,0.07)';
-const ZERO_COLOR = 'rgba(255,255,255,0.2)';
-const FONT = { color: TEXT_COLOR, family: 'system-ui, -apple-system, sans-serif', size: 12 };
-const TICK_FONT = { color: MUTED_COLOR, size: 11 };
-const AXIS_TITLE_FONT = { color: MUTED_COLOR, size: 12 };
-export const HOVER_LABEL = {
-  bgcolor: '#1b222c',
-  bordercolor: '#3d4757',
-  font: { color: TEXT_COLOR, size: 13, family: FONT.family },
-  align: 'left',
-  namelength: -1,
-};
+const FONT_FAMILY = 'system-ui, -apple-system, sans-serif';
+// The functions below read the active palette at call time, so a theme change applies on the next render.
+const font = () => ({ color: readPalette().text, family: FONT_FAMILY, size: 12 });
+const tickFont = () => ({ color: readPalette().muted, size: 11 });
+const axisTitleFont = () => ({ color: readPalette().muted, size: 12 });
+export function hoverLabel(): Record<string, unknown> {
+  const palette = readPalette();
+  return {
+    bgcolor: palette.hoverBg,
+    bordercolor: palette.hoverBorder,
+    font: { color: palette.text, size: 13, family: FONT_FAMILY },
+    align: 'left',
+    namelength: -1,
+  };
+}
 const CONFIG = { displayModeBar: false, responsive: true };
 
 export function resizeCharts(container: HTMLElement): void {
@@ -38,6 +41,10 @@ export function resizeCharts(container: HTMLElement): void {
   for (const node of container.querySelectorAll<HTMLElement>('.js-plotly-plot')) {
     void Promise.resolve(plots.resize(node)).catch(() => undefined);
   }
+}
+
+export function purgeCharts(element: HTMLElement): void {
+  if (element.classList.contains('js-plotly-plot')) window.Plotly?.purge(element);
 }
 
 /** Month step between two x-axis ticks, so that labels do not repeat or crowd. */
@@ -102,7 +109,7 @@ export function compactLayout(layout: Record<string, unknown>, width: number): R
       xanchor: 'left',
       y: -0.2,
       yanchor: 'top',
-      font: { size: 10, color: TEXT_COLOR },
+      font: { size: 10, color: readPalette().text },
     };
   }
   return compact;
@@ -112,17 +119,17 @@ export function baseLayout(extra: Record<string, unknown> = {}): Record<string, 
   return {
     paper_bgcolor: 'rgba(0,0,0,0)',
     plot_bgcolor: 'rgba(0,0,0,0)',
-    font: FONT,
+    font: font(),
     margin: { l: 56, r: 24, t: 36, b: 48, pad: 4 },
     hovermode: 'x unified',
-    hoverlabel: HOVER_LABEL,
+    hoverlabel: hoverLabel(),
     legend: {
       orientation: 'h',
       x: 0,
       xanchor: 'left',
       y: 1.02,
       yanchor: 'bottom',
-      font: { size: 11, color: TEXT_COLOR },
+      font: { size: 11, color: readPalette().text },
       bgcolor: 'rgba(0,0,0,0)',
     },
     ...extra,
@@ -140,7 +147,7 @@ function spikeStyle(): Record<string, unknown> {
     spikesnap: 'cursor',
     spikethickness: 1,
     spikedash: 'dot',
-    spikecolor: 'rgba(230,237,243,0.25)',
+    spikecolor: readPalette().spike,
   };
 }
 
@@ -151,9 +158,9 @@ export function monthAxis(count: number): Record<string, unknown> {
     hoverformat: '%B %Y',
     dtick: `M${monthTickStep(count)}`,
     ticklabelmode: 'instant',
-    tickfont: TICK_FONT,
-    gridcolor: GRID_COLOR,
-    linecolor: GRID_COLOR,
+    tickfont: tickFont(),
+    gridcolor: readPalette().grid,
+    linecolor: readPalette().grid,
     automargin: true,
     ...spikeStyle(),
   };
@@ -162,9 +169,9 @@ export function monthAxis(count: number): Record<string, unknown> {
 export function categoryAxis(): Record<string, unknown> {
   return {
     type: 'category',
-    tickfont: TICK_FONT,
-    gridcolor: GRID_COLOR,
-    linecolor: GRID_COLOR,
+    tickfont: tickFont(),
+    gridcolor: readPalette().grid,
+    linecolor: readPalette().grid,
     automargin: true,
     ...spikeStyle(),
   };
@@ -172,10 +179,10 @@ export function categoryAxis(): Record<string, unknown> {
 
 export function yAxis(title: string, side?: 'right'): Record<string, unknown> {
   return {
-    title: { text: title, font: AXIS_TITLE_FONT, standoff: 10 },
-    tickfont: TICK_FONT,
-    gridcolor: GRID_COLOR,
-    zerolinecolor: ZERO_COLOR,
+    title: { text: title, font: axisTitleFont(), standoff: 10 },
+    tickfont: tickFont(),
+    gridcolor: readPalette().grid,
+    zerolinecolor: readPalette().zero,
     automargin: true,
     ...(side === 'right'
       ? { overlaying: 'y', side: 'right', showgrid: false, zeroline: false }
@@ -188,6 +195,7 @@ export function patrimonioChart(
   rows: readonly DerivedRow[],
   forecast: readonly ForecastPoint[],
 ): void {
+  const palette = readPalette();
   const dates = isoDates(rows);
   const values = rows.map((row) => row.patrimonio);
   const data: unknown[] = [
@@ -198,8 +206,8 @@ export function patrimonioChart(
       x: dates,
       y: values,
       fill: 'tozeroy',
-      line: { color: '#3498db', width: 3 },
-      fillcolor: 'rgba(52, 152, 219, 0.15)',
+      line: { color: palette.blue, width: 3 },
+      fillcolor: palette.blueFill,
       hovertemplate: '%{x|%b %Y}: € %{y:,.2f}<extra></extra>',
     },
   ];
@@ -211,7 +219,7 @@ export function patrimonioChart(
       x1: 1,
       y0: 0,
       y1: 0,
-      line: { color: 'rgba(255,255,255,0.3)', dash: 'dash', width: 1 },
+      line: { color: palette.refLine, dash: 'dash', width: 1 },
     },
   ];
 
@@ -245,7 +253,7 @@ export function patrimonioChart(
         x: [...fDates, ...[...fDates].reverse()],
         y: [...fUpper, ...[...fLower].reverse()],
         fill: 'toself',
-        fillcolor: 'rgba(52, 152, 219, 0.12)',
+        fillcolor: palette.forecastBand,
         line: { color: 'rgba(0,0,0,0)' },
         hoverinfo: 'skip',
       },
@@ -255,7 +263,7 @@ export function patrimonioChart(
         name: 'Proiezione Patrimonio',
         x: fDates,
         y: fPat,
-        line: { color: '#3498db', width: 2, dash: 'dash' },
+        line: { color: palette.blue, width: 2, dash: 'dash' },
         hovertemplate: '%{x|%b %Y}: € %{y:,.2f}<extra></extra>',
       },
       {
@@ -265,7 +273,7 @@ export function patrimonioChart(
         y: fNet,
         yaxis: 'y2',
         marker: {
-          color: fNet.map((value) => (value >= 0 ? '#2ecc71' : '#e74c3c')),
+          color: fNet.map((value) => (value >= 0 ? palette.green : palette.red)),
           line: { width: 0 },
         },
         opacity: 0.25,
@@ -280,7 +288,7 @@ export function patrimonioChart(
       x1: fDates[fDates.length - 1],
       y0: 0,
       y1: 1,
-      fillcolor: 'rgba(241, 196, 15, 0.06)',
+      fillcolor: palette.forecastArea,
       line: { width: 0 },
       layer: 'below',
     });
@@ -325,6 +333,7 @@ export function sparkline(element: HTMLElement, values: readonly number[], color
 }
 
 export function investedCharts(element: HTMLElement, rows: readonly DerivedRow[]): void {
+  const palette = readPalette();
   const dates = isoDates(rows);
   const data: unknown[] = [
     {
@@ -334,8 +343,8 @@ export function investedCharts(element: HTMLElement, rows: readonly DerivedRow[]
       x: dates,
       y: rows.map((row) => row.investimentiCumulativo),
       fill: 'tozeroy',
-      line: { color: '#9b59b6', width: 3 },
-      fillcolor: 'rgba(155, 89, 182, 0.15)',
+      line: { color: palette.purple, width: 3 },
+      fillcolor: palette.purpleFill,
       hovertemplate: '%{x|%b %Y}: € %{y:,.2f}<extra></extra>',
     },
     {
@@ -344,7 +353,7 @@ export function investedCharts(element: HTMLElement, rows: readonly DerivedRow[]
       x: dates,
       y: rows.map((row) => row['Investimenti']),
       marker: {
-        color: rows.map((row) => (row['Investimenti'] >= 0 ? '#2ecc71' : '#e74c3c')),
+        color: rows.map((row) => (row['Investimenti'] >= 0 ? palette.green : palette.red)),
       },
       hovertemplate: '%{x|%b %Y}: € %{y:,.2f}<extra></extra>',
     },
@@ -361,6 +370,7 @@ export function cashflowChart(
   rows: readonly DerivedRow[],
   selectedDate: string,
 ): void {
+  const palette = readPalette();
   const dates = isoDates(rows);
   const income = rows.map((row) => row.totaleEntrate);
   const expense = rows.map((row) => row.totaleUscite);
@@ -376,8 +386,8 @@ export function cashflowChart(
         x: dates,
         y: income,
         fill: 'tozeroy',
-        line: { color: '#2ecc71', width: 3 },
-        fillcolor: 'rgba(46, 204, 113, 0.1)',
+        line: { color: palette.green, width: 3 },
+        fillcolor: palette.greenFill,
       },
       {
         type: 'scatter',
@@ -386,8 +396,8 @@ export function cashflowChart(
         x: dates,
         y: expense,
         fill: 'tozeroy',
-        line: { color: '#e74c3c', width: 3 },
-        fillcolor: 'rgba(231, 76, 60, 0.1)',
+        line: { color: palette.red, width: 3 },
+        fillcolor: palette.redFill,
       },
     ],
     baseLayout({
@@ -402,7 +412,7 @@ export function cashflowChart(
           x1: 1,
           y0: avgIncome,
           y1: avgIncome,
-          line: { color: '#2ecc71', dash: 'dot', width: 1 },
+          line: { color: palette.green, dash: 'dot', width: 1 },
         },
         {
           type: 'line',
@@ -411,7 +421,7 @@ export function cashflowChart(
           x1: 1,
           y0: avgExpense,
           y1: avgExpense,
-          line: { color: '#e74c3c', dash: 'dot', width: 1 },
+          line: { color: palette.red, dash: 'dot', width: 1 },
         },
         {
           type: 'line',
@@ -421,7 +431,7 @@ export function cashflowChart(
           x1: `${selectedDate}-01`,
           y0: 0,
           y1: 1,
-          line: { color: 'rgba(241,196,15,0.45)', dash: 'dash', width: 1 },
+          line: { color: palette.selectedLine, dash: 'dash', width: 1 },
         },
       ],
       annotations: [
@@ -433,7 +443,7 @@ export function cashflowChart(
           y: avgIncome,
           text: `Media Entrate: €${avgIncome.toFixed(0)}`,
           showarrow: false,
-          font: { size: 10, color: '#2ecc71' },
+          font: { size: 10, color: palette.green },
           yshift: 8,
         },
         {
@@ -444,7 +454,7 @@ export function cashflowChart(
           y: avgExpense,
           text: `Media Uscite: €${avgExpense.toFixed(0)}`,
           showarrow: false,
-          font: { size: 10, color: '#e74c3c' },
+          font: { size: 10, color: palette.red },
           yshift: -8,
         },
       ],
@@ -458,6 +468,7 @@ export function waterfallChart(
   values: readonly number[],
   measures: readonly string[],
 ): void {
+  const palette = readPalette();
   const shortLabels = uniqueShortLabels(labels);
   plot(
     element,
@@ -470,11 +481,11 @@ export function waterfallChart(
         measure: measures,
         textposition: 'outside',
         cliponaxis: false,
-        textfont: { size: 11, color: TEXT_COLOR },
-        connector: { line: { color: 'rgba(255,255,255,0.3)' } },
-        increasing: { marker: { color: '#2ecc71' } },
-        decreasing: { marker: { color: '#e74c3c' } },
-        totals: { marker: { color: '#3498db' } },
+        textfont: { size: 11, color: palette.text },
+        connector: { line: { color: palette.refLine } },
+        increasing: { marker: { color: palette.green } },
+        decreasing: { marker: { color: palette.red } },
+        totals: { marker: { color: palette.blue } },
         hovertemplate: '%{customdata}: € %{y:,.2f}<extra></extra>',
       },
     ],
@@ -489,6 +500,71 @@ export function waterfallChart(
   );
 }
 
+export function sankeyChart(element: HTMLElement, flow: Flow): void {
+  const palette = readPalette();
+  // A hidden tab has no width. The parent card gives the width in this case.
+  const width = element.clientWidth || element.closest('.card-body')?.clientWidth || window.innerWidth;
+  const narrow = width < 520;
+  const roleColor = {
+    income: palette.green,
+    hub: palette.blue,
+    expense: palette.red,
+    investment: palette.purple,
+    savings: palette.yellow,
+  };
+  const colors = flow.nodes.map((node) => roleColor[node.role]);
+  // On a narrow screen the labels of small nodes overlap. The hover text keeps the name.
+  const sizes = flow.nodes.map((_, index) =>
+    Math.max(
+      flow.links.reduce((sum, link) => sum + (link.source === index ? link.value : 0), 0),
+      flow.links.reduce((sum, link) => sum + (link.target === index ? link.value : 0), 0),
+    ),
+  );
+  const largest = Math.max(...sizes);
+  const labels = uniqueShortLabels(flow.nodes.map((node) => node.label), narrow ? 10 : 22).map(
+    (label, index) => (narrow && (sizes[index] ?? 0) < largest * 0.15 ? '' : label),
+  );
+  plot(
+    element,
+    [
+      {
+        type: 'sankey',
+        orientation: narrow ? 'v' : 'h',
+        arrangement: 'snap',
+        valueformat: ',.2f',
+        valuesuffix: ' €',
+        node: {
+          label: labels,
+          customdata: flow.nodes.map((node) => node.label),
+          color: colors,
+          pad: 14,
+          thickness: 16,
+          line: { width: 0 },
+          hovertemplate: '%{customdata}: € %{value:,.2f}<extra></extra>',
+        },
+        link: {
+          source: flow.links.map((link) => link.source),
+          target: flow.links.map((link) => link.target),
+          value: flow.links.map((link) => link.value),
+          // The stream takes the color of its end that is not the hub.
+          color: flow.links.map((link) => {
+            const end = flow.nodes[link.target]?.role === 'hub' ? link.source : link.target;
+            return `${colors[end]}66`;
+          }),
+          hovertemplate: '%{source.customdata} → %{target.customdata}: € %{value:,.2f}<extra></extra>',
+        },
+      },
+    ],
+    {
+      paper_bgcolor: 'rgba(0,0,0,0)',
+      font: { ...font(), size: narrow ? 10 : 12 },
+      hoverlabel: hoverLabel(),
+      margin: { l: 8, r: 8, t: 16, b: 16 },
+      height: narrow ? 560 : 420,
+    },
+  );
+}
+
 export function benchmarkChart(
   element: HTMLElement,
   categories: readonly string[],
@@ -496,6 +572,7 @@ export function benchmarkChart(
   target: readonly number[],
   delta = false,
 ): void {
+  const palette = readPalette();
   const shortCategories = uniqueShortLabels(categories);
   const fullCategories = [...categories];
   if (delta) {
@@ -508,7 +585,7 @@ export function benchmarkChart(
           x: shortCategories,
           customdata: fullCategories,
           y: values,
-          marker: { color: values.map((value) => (value > 0 ? '#e74c3c' : '#2ecc71')) },
+          marker: { color: values.map((value) => (value > 0 ? palette.red : palette.green)) },
           hovertemplate: '%{customdata}: € %{y:,.2f}<extra></extra>',
         },
       ],
@@ -527,7 +604,7 @@ export function benchmarkChart(
             x1: 1,
             y0: 0,
             y1: 0,
-            line: { color: 'rgba(255,255,255,0.3)', dash: 'dash' },
+            line: { color: palette.refLine, dash: 'dash' },
           },
         ],
       }),
@@ -543,7 +620,7 @@ export function benchmarkChart(
         x: shortCategories,
         customdata: fullCategories,
         y: actual,
-        marker: { color: '#3498db' },
+        marker: { color: palette.blue },
         hovertemplate: 'Effettivo: € %{y:,.2f}<extra></extra>',
       },
       {
@@ -552,7 +629,7 @@ export function benchmarkChart(
         x: shortCategories,
         customdata: fullCategories,
         y: target,
-        marker: { color: '#95a5a6', opacity: 0.7 },
+        marker: { color: palette.grey, opacity: 0.7 },
         hovertemplate: 'Target: € %{y:,.2f}<extra></extra>',
       },
     ],
@@ -571,6 +648,7 @@ export function donutChart(
   labels: readonly string[],
   values: readonly number[],
 ): void {
+  const palette = readPalette();
   plot(
     element,
     [
@@ -584,9 +662,9 @@ export function donutChart(
         textinfo: 'text',
         textposition: 'inside',
         insidetextorientation: 'horizontal',
-        textfont: { size: 12, color: '#ffffff' },
+        textfont: { size: 12, color: palette.sliceText },
         sort: true,
-        marker: { line: { color: '#161b22', width: 2 } },
+        marker: { line: { color: palette.donutBorder, width: 2 } },
         hovertemplate: '%{customdata}<br>€ %{value:,.2f} (%{percent:.1%})<extra></extra>',
       },
     ],
@@ -599,7 +677,7 @@ export function donutChart(
         xanchor: 'center',
         y: -0.05,
         yanchor: 'top',
-        font: { size: 11, color: TEXT_COLOR },
+        font: { size: 11, color: palette.text },
         bgcolor: 'rgba(0,0,0,0)',
       },
       margin: { l: 8, r: 8, t: 16, b: 16 },
@@ -612,6 +690,7 @@ export function savingsRateChart(
   dates: readonly string[],
   values: readonly number[],
 ): void {
+  const palette = readPalette();
   plot(
     element,
     [
@@ -621,7 +700,7 @@ export function savingsRateChart(
         name: 'Risparmio %',
         x: dates,
         y: values,
-        line: { color: '#f1c40f', width: 3 },
+        line: { color: palette.yellow, width: 3 },
         hovertemplate: '%{y:.1f}%<extra></extra>',
       },
     ],
@@ -637,7 +716,7 @@ export function savingsRateChart(
           x1: 1,
           y0: 0,
           y1: 0,
-          line: { color: 'rgba(255,255,255,0.3)', dash: 'dash' },
+          line: { color: palette.refLine, dash: 'dash' },
         },
         {
           type: 'line',
@@ -646,7 +725,7 @@ export function savingsRateChart(
           x1: 1,
           y0: 20,
           y1: 20,
-          line: { color: 'rgba(46, 204, 113, 0.5)', dash: 'dash' },
+          line: { color: palette.targetLine, dash: 'dash' },
         },
       ],
     }),
@@ -659,6 +738,7 @@ export function netChart(
   net: readonly number[],
   movingAverage: readonly number[],
 ): void {
+  const palette = readPalette();
   plot(
     element,
     [
@@ -667,7 +747,7 @@ export function netChart(
         name: 'Netto mensile',
         x: dates,
         y: net,
-        marker: { color: net.map((value) => (value >= 0 ? '#2ecc71' : '#e74c3c')) },
+        marker: { color: net.map((value) => (value >= 0 ? palette.green : palette.red)) },
         hovertemplate: '%{x|%b %Y}: € %{y:,.2f}<extra></extra>',
       },
       {
@@ -676,7 +756,7 @@ export function netChart(
         name: 'Media mobile 6 mesi',
         x: dates,
         y: movingAverage,
-        line: { color: '#f1c40f', width: 3 },
+        line: { color: palette.yellow, width: 3 },
         hovertemplate: '%{x|%b %Y}: € %{y:,.2f}<extra></extra>',
       },
     ],
@@ -692,7 +772,7 @@ export function netChart(
           x1: 1,
           y0: 0,
           y1: 0,
-          line: { color: 'rgba(255,255,255,0.3)', dash: 'dash' },
+          line: { color: palette.refLine, dash: 'dash' },
         },
       ],
     }),
@@ -704,6 +784,7 @@ export function heatmapChart(
   years: readonly string[],
   matrix: readonly (number | null)[][],
 ): void {
+  const palette = readPalette();
   plot(
     element,
     [
@@ -712,10 +793,9 @@ export function heatmapChart(
         x: ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'],
         y: years,
         z: matrix,
-        colorscale: 'RdYlGn',
-        reversescale: true,
+        colorscale: palette.heatScale,
         hovertemplate: '%{y} %{x}: € %{z:,.0f}<extra></extra>',
-        colorbar: { title: { text: '€', font: AXIS_TITLE_FONT }, thickness: 12, tickfont: TICK_FONT },
+        colorbar: { title: { text: '€', font: axisTitleFont() }, thickness: 12, tickfont: tickFont() },
       },
     ],
     baseLayout({
@@ -760,6 +840,7 @@ export function yoyChart(
   expense: readonly number[],
   net: readonly number[],
 ): void {
+  const palette = readPalette();
   plot(
     element,
     [
@@ -768,7 +849,7 @@ export function yoyChart(
         name: 'Entrate',
         x: labels,
         y: income,
-        marker: { color: '#2ecc71' },
+        marker: { color: palette.green },
         hovertemplate: '€ %{y:,.2f}<extra></extra>',
       },
       {
@@ -776,7 +857,7 @@ export function yoyChart(
         name: 'Uscite',
         x: labels,
         y: expense,
-        marker: { color: '#e74c3c' },
+        marker: { color: palette.red },
         hovertemplate: '€ %{y:,.2f}<extra></extra>',
       },
       {
@@ -785,7 +866,7 @@ export function yoyChart(
         name: 'Netto',
         x: labels,
         y: net,
-        line: { color: '#f1c40f', width: 3 },
+        line: { color: palette.yellow, width: 3 },
         hovertemplate: '€ %{y:,.2f}<extra></extra>',
       },
     ],
@@ -799,6 +880,7 @@ export function yoyChart(
 }
 
 export function gaugeChart(element: HTMLElement, value: number): void {
+  const palette = readPalette();
   plot(
     element,
     [
@@ -806,37 +888,37 @@ export function gaugeChart(element: HTMLElement, value: number): void {
         type: 'indicator',
         mode: 'gauge+number+delta',
         value,
-        title: { text: 'Risparmio Mensile %', font: { size: 13, color: TEXT_COLOR } },
-        number: { suffix: '%', valueformat: '.1f', font: { size: 34, color: TEXT_COLOR } },
+        title: { text: 'Risparmio Mensile %', font: { size: 13, color: palette.text } },
+        number: { suffix: '%', valueformat: '.1f', font: { size: 34, color: palette.text } },
         delta: {
           reference: 20,
           valueformat: '.1f',
-          increasing: { color: '#2ecc71' },
-          decreasing: { color: '#e74c3c' },
+          increasing: { color: palette.green },
+          decreasing: { color: palette.red },
         },
         gauge: {
           axis: {
             range: [-100, 100],
             tickvals: [-100, -50, 0, 20, 50, 100],
             tickwidth: 1,
-            tickcolor: MUTED_COLOR,
-            tickfont: { size: 11, color: MUTED_COLOR },
+            tickcolor: palette.muted,
+            tickfont: { size: 11, color: palette.muted },
           },
-          bar: { color: value > 0 ? '#2ecc71' : '#e74c3c' },
+          bar: { color: value > 0 ? palette.green : palette.red },
           bgcolor: 'rgba(0,0,0,0)',
           borderwidth: 2,
-          bordercolor: '#2b333f',
+          bordercolor: palette.gaugeBorder,
           steps: [
-            { range: [-100, 0], color: '#550000' },
-            { range: [0, 20], color: '#555500' },
-            { range: [20, 100], color: '#005500' },
+            { range: [-100, 0], color: palette.gaugeNegative },
+            { range: [0, 20], color: palette.gaugeLow },
+            { range: [20, 100], color: palette.gaugeGood },
           ],
         },
       },
     ],
     {
       paper_bgcolor: 'rgba(0,0,0,0)',
-      font: FONT,
+      font: font(),
       margin: { l: 40, r: 40, t: 56, b: 16 },
       height: 300,
     },

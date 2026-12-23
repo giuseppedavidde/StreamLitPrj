@@ -297,7 +297,27 @@ function emptyStats(): StatsResult {
   };
 }
 
-export function computeStatMetrics(rowsAsc: readonly DerivedRow[]): StatsResult {
+export interface WealthSplit {
+  total: number;
+  liquid: number;
+  invested: number;
+}
+
+/**
+ * Splits wealth into liquidity and investments.
+ * When investments count as an expense, `patrimonio` is the liquidity only.
+ * When they do not, `patrimonio` still contains them.
+ */
+export function computeWealthSplit(row: DerivedRow, investmentsAreExpense: boolean): WealthSplit {
+  const invested = row.investimentiCumulativo;
+  const liquid = investmentsAreExpense ? row.patrimonio : round2(row.patrimonio - invested);
+  return { total: round2(liquid + invested), liquid, invested };
+}
+
+export function computeStatMetrics(
+  rowsAsc: readonly DerivedRow[],
+  investmentsAreExpense = false,
+): StatsResult {
   const rows = rowsAsc;
   const n = rows.length;
   if (n === 0) return emptyStats();
@@ -308,7 +328,6 @@ export function computeStatMetrics(rowsAsc: readonly DerivedRow[]): StatsResult 
   const savings = rows.map((row) => row.redditoMenoSpese);
   const rate = rows.map((row) => row.risparmioPct);
   const patrimony = rows.map((row) => row.patrimonio);
-  const invested = rows.map((row) => row.investimentiCumulativo);
 
   const savingsMean = mean(savings);
   const savingsStd = sampleStd(savings);
@@ -375,7 +394,7 @@ export function computeStatMetrics(rowsAsc: readonly DerivedRow[]): StatsResult 
   };
 
   const avgExpense = mean(expense);
-  const liquid = final - (invested[n - 1] ?? 0);
+  const liquid = last ? computeWealthSplit(last, investmentsAreExpense).liquid : 0;
   let runway: number | null = null;
   if (avgExpense > 0) {
     runway = liquid / avgExpense;

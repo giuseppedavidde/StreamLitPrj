@@ -18,4 +18,5 @@ media/styles.css
 media/examples/**
 dist/pdf.sandbox.mjs
 dist-web/**
+dist-preview/**
 web/**

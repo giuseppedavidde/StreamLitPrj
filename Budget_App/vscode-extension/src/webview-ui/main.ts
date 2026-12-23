@@ -9,6 +9,7 @@ import type { Page, UiContext, UiState } from './context';
 import type { UiOptions, UiTransport } from './transport';
 import { renderSidebar } from './sidebar';
 import { renderDashboard } from './dashboard';
+import { themeKind } from './theme';
 import { invalidateDataDrafts, renderManageData, invalidateMerchantEdits } from './manageData';
 import {
   focusMonth,
@@ -319,6 +320,15 @@ export function startUi(transport: UiTransport, options: UiOptions = {}): void {
   transport.onMessage(handleMessage);
 
   buildShell();
+  // VS Code changes the body class when the theme changes. Only the dashboard renders again:
+  // the other pages can hold unsaved edits.
+  let currentTheme = themeKind();
+  new MutationObserver(() => {
+    const next = themeKind();
+    if (next === currentTheme) return;
+    currentTheme = next;
+    if (state.page === 'dashboard') renderMain();
+  }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   renderAll();
   transport.post({ type: 'ready' });
 }

@@ -87,18 +87,20 @@ const clickNav = (label) => {
 
 send({ type: 'init', payload });
 if (!bodyText().includes('Dashboard')) throw new Error('Dashboard did not render');
-if (!bodyText().includes('PATRIMONIO TOTALE PROIETTATO')) throw new Error('KPI cards missing');
+const hero = window.document.querySelector('section.hero');
+if (!hero || !hero.textContent.includes('Patrimonio totale')) throw new Error('hero missing');
+if (hero.hasAttribute('data-card-id')) throw new Error('hero must not be draggable');
 const cardTitles = [...window.document.querySelectorAll('section.card .card-head h2')].map(
   (node) => node.textContent ?? '',
 );
 const filtersIndex = cardTitles.findIndex((title) => title.includes('Filtri'));
 const monthIndex = cardTitles.findIndex((title) => title.includes('Mese selezionato'));
-const patrimonioIndex = cardTitles.findIndex((title) => title.includes('Patrimonio e investimenti'));
-if (!(filtersIndex >= 0 && monthIndex === filtersIndex + 1 && patrimonioIndex === monthIndex + 1)) {
+const insightsIndex = cardTitles.findIndex((title) => title.includes('Cosa è cambiato'));
+if (!(filtersIndex >= 0 && monthIndex === filtersIndex + 1 && insightsIndex === monthIndex + 1)) {
   throw new Error(`card order wrong: ${cardTitles.join(' | ')}`);
 }
 
-const DEFAULT_IDS = ['filters', 'month', 'wealth', 'runrate', 'breakdown', 'stats', 'patrimonio', 'investments', 'cashflow', 'waterfall', 'transactions', 'benchmark', 'savings', 'net-savings', 'heatmap', 'category-trend', 'yoy'];
+const DEFAULT_IDS = ['filters', 'month', 'insights', 'runrate', 'breakdown', 'stats', 'patrimonio', 'investments', 'cashflow', 'waterfall', 'transactions', 'benchmark', 'savings', 'net-savings', 'heatmap', 'category-trend', 'yoy'];
 const cardIds = () =>
   [...window.document.querySelectorAll('section.card[data-card-id]')].map(
     (node) => node.dataset.cardId,
@@ -114,9 +116,9 @@ if (cardIds().join(',') !== DEFAULT_IDS.join(',')) {
 const handleCount = window.document.querySelectorAll('section.card .card-drag').length;
 if (handleCount !== 17) throw new Error(`drag handle count wrong: ${handleCount}`);
 
-const SAVED = ['yoy', 'filters', 'month', 'wealth', 'runrate', 'stats', 'patrimonio', 'investments', 'cashflow', 'waterfall', 'transactions', 'benchmark', 'savings', 'net-savings', 'category-trend', 'breakdown', 'obsolete-card'];
+const SAVED = ['yoy', 'filters', 'month', 'insights', 'runrate', 'stats', 'patrimonio', 'investments', 'cashflow', 'waterfall', 'transactions', 'benchmark', 'savings', 'net-savings', 'category-trend', 'breakdown', 'obsolete-card'];
 send({ type: 'init', payload: { ...payload, dashboardCardOrder: SAVED } });
-const EXPECTED_SAVED = ['yoy', 'filters', 'month', 'wealth', 'runrate', 'stats', 'patrimonio', 'investments', 'cashflow', 'waterfall', 'transactions', 'benchmark', 'savings', 'net-savings', 'heatmap', 'category-trend', 'breakdown'];
+const EXPECTED_SAVED = ['yoy', 'filters', 'month', 'insights', 'runrate', 'stats', 'patrimonio', 'investments', 'cashflow', 'waterfall', 'transactions', 'benchmark', 'savings', 'net-savings', 'heatmap', 'category-trend', 'breakdown'];
 if (cardIds().join(',') !== EXPECTED_SAVED.join(',')) {
   throw new Error(`saved order not applied: ${cardIds().join(',')}`);
 }

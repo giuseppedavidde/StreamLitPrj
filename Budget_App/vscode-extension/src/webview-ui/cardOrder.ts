@@ -1,7 +1,7 @@
 export const DASHBOARD_CARD_IDS = [
   'filters',
   'month',
-  'wealth',
+  'insights',
   'runrate',
   'breakdown',
   'stats',

@@ -8,8 +8,8 @@ describe('DASHBOARD_CARD_IDS', () => {
     expect(new Set(DEFAULTS).size).toBe(DEFAULTS.length);
   });
 
-  it('starts with filters, month, wealth', () => {
-    expect(DEFAULTS.slice(0, 3)).toEqual(['filters', 'month', 'wealth']);
+  it('starts with filters, month', () => {
+    expect(DEFAULTS.slice(0, 2)).toEqual(['filters', 'month']);
   });
 
   it('puts breakdown directly before stats', () => {

@@ -10,11 +10,18 @@ Plotly is bundled in `dist/media/plotly.min.js`.
 ## Features
 
 ### Dashboard
-- **Patrimonio Totale** and **Totale Investito** cards with growth deltas.
+- Animated top band: total wealth (investments included), liquidity and investments,
+  savings-rate ring, changes against the previous month, one year ago and the record,
+  and growth over the trend horizon. The wealth is the sum of the monthly flows. It is
+  not a bank balance and it has no market returns.
+- **Cosa è cambiato**: up to five sentences about the selected month (unusual categories,
+  records, positive streaks, spend against the same month last year). No AI, no network.
+- Money-flow (Sankey) chart for the selected month or the trend horizon; waterfall in a second tab.
+- Light and dark themes that follow VS Code.
 - **Run-rate & KPI** for the last 12 months (mean, median, sparklines).
 - **Statistiche Patrimonio**: distributions, savings stats, CAGR, YoY growth, runway.
 - Charts: patrimonio history + 12-month forecast with 80% CI band, investments,
-  cash flow, monthly waterfall, expense donut, savings rate, net savings + 6-month
+  cash flow, expense donut, savings rate, net savings + 6-month
   moving average, year × month heatmap, stacked category trend, 3-year YoY comparison,
   benchmark vs budget targets and delta.
 - Filters in the sidebar (and on the page): selected month, trend horizon
@@ -212,6 +219,7 @@ npm run typecheck   # tsc --noEmit (strict)
 npm test            # vitest (metrics, forecast, merchant normalization, classification modes, DB, PDF, cloud)
 npm run build       # esbuild: extension + webview + local Plotly/sql.js/pdf.js assets
 npx @vscode/vsce ls # inspect the package contents
+npm run preview     # writes dist-preview/index.html with synthetic data; open with ?theme=dark or ?theme=light
 node scripts/webview-smoke.mjs  # jsdom smoke test of the webview (needs npm run build)
 npm run smoke:host             # mock VS Code host: activation, DB seed, save, targets, merchant map
 ```

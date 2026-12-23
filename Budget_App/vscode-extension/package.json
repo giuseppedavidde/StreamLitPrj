@@ -2,7 +2,7 @@
   "name": "budget-app-manager",
   "displayName": "Budget App Manager",
   "description": "Dashboard, monthly budget editor, AI bank-statement import and AI assistant for personal finances.",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "publisher": "local",
   "license": "MIT",
   "private": true,
@@ -178,6 +178,7 @@
     "package": "vsce package --no-dependencies",
     "smoke:webview": "npm run build && node scripts/webview-smoke.mjs",
     "smoke:host": "npm run build && node scripts/host-smoke.mjs",
+    "preview": "npm run build && node scripts/preview.mjs",
     "build:web": "node esbuild.mjs --web && node scripts/check-web-dist.mjs",
     "serve:web": "npm run build:web && npx --yes http-server dist-web -p 8080 -c-1"
   },

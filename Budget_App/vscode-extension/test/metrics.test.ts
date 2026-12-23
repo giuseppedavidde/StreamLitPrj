@@ -4,6 +4,7 @@ import {
   calculateMetrics,
   computeRunrateMetrics,
   computeStatMetrics,
+  computeWealthSplit,
   prepareTimeseries,
   type DerivedRow,
 } from '../src/metrics';
@@ -160,5 +161,32 @@ describe('computeStatMetrics', () => {
     const asc = prepareTimeseries(calculated.rows).asc;
     const stats = computeStatMetrics(asc);
     expect(stats.patrimonio.yoyGrowthPct).toBeCloseTo(200, 6);
+  });
+});
+
+describe('computeWealthSplit', () => {
+  function last(disabled: string[]): DerivedRow {
+    const calculated = calculateMetrics(rows);
+    const filtered = applyOptionalExpenseFilter(calculated.rows, calculated.expenseColumns, disabled, false);
+    return prepareTimeseries(filtered.rows).asc.at(-1)!;
+  }
+
+  it('gives the same split with both states of the investment filter', () => {
+    const included = computeWealthSplit(last([]), true);
+    const excluded = computeWealthSplit(last(['Investimenti']), false);
+    expect(included).toEqual(excluded);
+    // Flows: 9500 income - 900 food - 2000 car = 6600 total, 1000 of it invested.
+    expect(included).toEqual({ total: 6600, liquid: 5600, invested: 1000 });
+  });
+
+  it('gives the same runway with both states of the investment filter', () => {
+    const calculated = calculateMetrics(rows);
+    for (const [disabled, flag] of [[[], true], [['Investimenti'], false]] as const) {
+      const filtered = applyOptionalExpenseFilter(calculated.rows, calculated.expenseColumns, disabled, false);
+      const asc = prepareTimeseries(filtered.rows).asc;
+      const stats = computeStatMetrics(asc, flag);
+      const average = asc.reduce((sum, item) => sum + item.totaleUscite, 0) / asc.length;
+      expect(stats.runwayMonths).toBe(Math.round((5600 / average) * 10) / 10);
+    }
   });
 });

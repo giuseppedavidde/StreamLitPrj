@@ -10,14 +10,21 @@ import {
   rollingMean,
   type DerivedRow,
 } from '../metrics';
-import { addMonths, buildForecast } from '../forecast';
+import { buildInsights } from '../insights';
+import { buildForecast } from '../forecast';
 import { MONTHS_IT, type DistributionStats, type TimeWindow } from '../types';
 import { el, fmtEur, fmtEur0, fmtNum, fmtPct, clear } from './dom';
 import * as charts from './charts';
+import { readPalette } from './theme';
+import { renderHero } from './hero';
+import { buildFlow } from './flow';
+import { INCOME_COLUMNS } from '../types';
 import { DASHBOARD_CARD_IDS, mergeCardOrder, moveCard, type DashboardCardId, type DropPosition } from './cardOrder';
 import type { UiContext } from './context';
 
 const WINDOWS: TimeWindow[] = [3, 6, 12, 24, 'All'];
+const ENTER_MS = 600;
+let enteredAt = 0;
 
 function card(title: string, subtitle?: string): { section: HTMLElement; body: HTMLElement } {
   const section = el('section', { className: 'card' });
@@ -67,6 +74,8 @@ function distGrid(distribution: DistributionStats, formatter: (value: number) =>
 
 export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
   const { state } = ctx;
+  // Cards animate only when the dashboard opens, not on each new render.
+  if (!root.querySelector('.dashboard-cards')) enteredAt = Date.now();
   clear(root);
 
   const calculated = calculateMetrics(state.rows);
@@ -106,35 +115,8 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
   const refMonthIt = MONTHS_IT[selected.DateObj.getMonth()] ?? selected.Month;
 
   const runrate = computeRunrateMetrics(asc, 12);
-  const stats = computeStatMetrics(asc);
+  const stats = computeStatMetrics(asc, state.filters.investimenti);
   const forecast = buildForecast(asc, 12, 1.28);
-
-  let hasGrowth = false;
-  let growthVal = 0;
-  let growthPct = 0;
-  let hasInvestGrowth = false;
-  let investGrowthVal = 0;
-  let investGrowthPct = 0;
-  if (windowMonths === null) {
-    growthVal = selected.patrimonio;
-    hasGrowth = true;
-    investGrowthVal = selected.investimentiCumulativo;
-    hasInvestGrowth = true;
-  } else {
-    const targetDate = addMonths(selected.DateObj, -windowMonths);
-    const past = desc.find((row) => row.DateObj.getTime() <= targetDate.getTime());
-    if (past) {
-      growthVal = selected.patrimonio - past.patrimonio;
-      growthPct = past.patrimonio !== 0 ? (growthVal / Math.abs(past.patrimonio)) * 100 : 0;
-      hasGrowth = true;
-      investGrowthVal = selected.investimentiCumulativo - past.investimentiCumulativo;
-      investGrowthPct =
-        past.investimentiCumulativo !== 0
-          ? (investGrowthVal / Math.abs(past.investimentiCumulativo)) * 100
-          : 0;
-      hasInvestGrowth = true;
-    }
-  }
 
   const refreshButton = el('button', {
     className: 'btn ghost',
@@ -169,7 +151,17 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
   });
   root.append(header);
 
+  root.append(renderHero(asc, selected, state.filters.investimenti, windowMonths));
+
   const cardsHost = el('div', { className: 'dashboard-cards' });
+  const elapsed = Date.now() - enteredAt;
+  if (elapsed < ENTER_MS) {
+    // A negative delay continues the entry animation after a quick second render.
+    cardsHost.classList.add('enter');
+    cardsHost.style.setProperty('--enter-delay', `${-elapsed}ms`);
+    // Remove the class after the entry: a moved card would start the animation again.
+    setTimeout(() => cardsHost.classList.remove('enter'), ENTER_MS - elapsed);
+  }
   root.append(cardsHost);
   const sections = new Map<DashboardCardId, HTMLElement>();
   const addCard = (id: DashboardCardId, section: HTMLElement): void => {
@@ -313,26 +305,24 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
   addCard('month', monthCard.section);
   charts.gaugeChart(gaugeDiv, selected.risparmioPct);
 
-  // Top metrics
-  const top = card('💎 Patrimonio e investimenti');
-  const growthDelta = hasGrowth
-    ? `${growthVal >= 0 ? '+' : ''}${fmtEur(growthVal)} (${fmtPct(growthPct)})`
-    : 'n/a';
-  const investDelta = hasInvestGrowth
-    ? `${investGrowthVal >= 0 ? '+' : ''}${fmtEur(investGrowthVal)} (${fmtPct(investGrowthPct)})`
-    : 'n/a';
-  top.body.append(
-    el('div', { className: 'hero-grid' }, [
-      metric('🏦 PATRIMONIO TOTALE PROIETTATO', fmtEur(selected.patrimonio), growthDelta, growthVal >= 0 ? 'up' : 'down'),
-      metric('📈 TOTALE INVESTITO PROIETTATO', fmtEur(selected.investimentiCumulativo), investDelta, investGrowthVal >= 0 ? 'up' : 'down'),
-      el('div', { className: 'side-note' }, [
-        el('div', { className: 'metric-label', text: 'Dati al' }),
-        el('div', { className: 'side-note-value', text: `${refMonthIt} ${selected.Year}` }),
-        el('div', { className: 'metric-caption', text: `Orizzonte ${state.window} mesi` }),
-      ]),
-    ]),
+  // What changed
+  const insightCard = card('🔎 Cosa è cambiato', `${refMonthIt} ${selected.Year}, in ordine di effetto in euro.`);
+  const insights = buildInsights(asc, asc.indexOf(selected), activeExpenseColumns);
+  insightCard.body.append(
+    insights.length === 0
+      ? el('p', { className: 'muted', text: 'Nessun cambiamento rilevante rispetto alla tua storia recente.' })
+      : el(
+          'ul',
+          { className: 'insights' },
+          insights.map((entry) =>
+            el('li', { className: `insight ${entry.tone}` }, [
+              el('strong', { text: entry.title }),
+              el('span', { text: entry.detail }),
+            ]),
+          ),
+        ),
   );
-  addCard('wealth', top.section);
+  addCard('insights', insightCard.section);
 
   // Run-rate
   const runrateCard = card('⚡ Run-rate & KPI (ultimi 12 mesi)', 'Media, mediana e sparkline delle ultime 12 mensilità.');
@@ -361,10 +351,11 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
     ]),
   );
   addCard('runrate', runrateCard.section);
-  charts.sparkline(sparkIncome, runrate.incomeSeries, '#2ecc71');
-  charts.sparkline(sparkExpense, runrate.expenseSeries, '#e74c3c');
-  charts.sparkline(sparkSavings, runrate.netSeries, '#f1c40f');
-  charts.sparkline(sparkRate, runrate.savingsRateSeries, '#3498db');
+  const palette = readPalette();
+  charts.sparkline(sparkIncome, runrate.incomeSeries, palette.green);
+  charts.sparkline(sparkExpense, runrate.expenseSeries, palette.red);
+  charts.sparkline(sparkSavings, runrate.netSeries, palette.yellow);
+  charts.sparkline(sparkRate, runrate.savingsRateSeries, palette.blue);
 
   // Stats
   const statsCard = card(
@@ -428,7 +419,9 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
         ]),
         el('p', {
           className: 'muted',
-          text: 'Runway = (Patrimonio − Totale Investito) / Uscite medie mensili. Se ≤ 0 viene mostrato n/a.',
+          text: state.filters.investimenti
+            ? 'Runway = Patrimonio (gli investimenti sono già esclusi) / Uscite medie mensili. Se ≤ 0 viene mostrato n/a.'
+            : 'Runway = (Patrimonio − Totale Investito) / Uscite medie mensili. Se ≤ 0 viene mostrato n/a.',
         }),
       ]),
     ]),
@@ -481,11 +474,49 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
   wfLabels.push('Risparmio Netto');
   wfValues.push(0);
   wfMeasures.push('total');
-  const waterfallCard = card(`🌊 Waterfall — ${refMonthIt} ${selected.Year}`);
+  const waterfallCard = card(`🌊 Flusso del denaro — ${refMonthIt} ${selected.Year}`);
+  const windowLabel = windowMonths === null ? 'Tutto lo storico' : `Periodo (${windowMonths} mesi)`;
+  const tab = (text: string): HTMLButtonElement =>
+    el('button', { className: 'tab', text, attrs: { type: 'button' } });
+  const flowTab = tab('Flusso');
+  const stepTab = tab('Waterfall');
+  const flowPane = el('div', { className: 'tab-pane' });
+  const stepPane = el('div', { className: 'tab-pane' });
+  const scopeMonth = tab('Mese selezionato');
+  const scopePeriod = tab(windowLabel);
+  const sankeyDiv = el('div', { className: 'chart' });
   const waterfallDiv = el('div', { className: 'chart' });
-  waterfallCard.body.append(waterfallDiv);
+  flowPane.append(el('div', { className: 'tab-buttons flow-scope' }, [scopeMonth, scopePeriod]), sankeyDiv);
+  stepPane.append(el('p', { className: 'muted', text: 'Mese selezionato' }), waterfallDiv);
+  waterfallCard.body.append(el('div', { className: 'tab-buttons' }, [flowTab, stepTab]), flowPane, stepPane);
   addCard('waterfall', waterfallCard.section);
+
+  const showPane = (showFlow: boolean): void => {
+    flowTab.classList.toggle('active', showFlow);
+    stepTab.classList.toggle('active', !showFlow);
+    flowPane.classList.toggle('hidden', !showFlow);
+    stepPane.classList.toggle('hidden', showFlow);
+    charts.resizeCharts(showFlow ? flowPane : stepPane);
+  };
+  const showScope = (scope: 'month' | 'period'): void => {
+    state.flowScope = scope;
+    scopeMonth.classList.toggle('active', scope === 'month');
+    scopePeriod.classList.toggle('active', scope === 'period');
+    const flow = buildFlow(scope === 'month' ? [selected] : trendRows, INCOME_COLUMNS, activeExpenseColumns);
+    if (flow.links.length === 0) {
+      charts.purgeCharts(sankeyDiv);
+      sankeyDiv.textContent = 'Nessun movimento da mostrare.';
+    } else {
+      charts.sankeyChart(sankeyDiv, flow);
+    }
+  };
+  flowTab.addEventListener('click', () => showPane(true));
+  stepTab.addEventListener('click', () => showPane(false));
+  scopeMonth.addEventListener('click', () => showScope('month'));
+  scopePeriod.addEventListener('click', () => showScope('period'));
   charts.waterfallChart(waterfallDiv, wfLabels, wfValues, wfMeasures);
+  showPane(true);
+  showScope(state.flowScope ?? 'month');
 
   // Breakdown + details
   const breakdownCard = card('🍩 Breakdown Spese e dettaglio');
@@ -833,6 +864,7 @@ function enableCardDrag(host: HTMLElement, ctx: UiContext): void {
     const id = section?.dataset.cardId;
     if (!section || !id) return;
     draggedId = id;
+    host.classList.remove('enter');
     section.classList.add('dragging');
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = 'move';
