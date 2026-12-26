@@ -1,0 +1,156 @@
+{
+  "name": "portfolio-reader",
+  "displayName": "Portfolio Reader",
+  "description": "Portfolio dashboard, transactions, stock analysis and AI assistant for a CSV portfolio.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "license": "MIT",
+  "private": true,
+  "icon": "media/icon.png",
+  "engines": {
+    "vscode": "^1.85.0",
+    "node": ">=18"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "portfolio",
+    "finance",
+    "stocks",
+    "dashboard",
+    "csv",
+    "ai"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onView:portfolioReader.dashboardView",
+    "onCommand:portfolioReader.openDashboard",
+    "onCommand:portfolioReader.addTransaction",
+    "onCommand:portfolioReader.openChat"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "portfolioReader.openDashboard",
+        "title": "Open Portfolio Panel",
+        "category": "Portfolio",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "portfolioReader.addTransaction",
+        "title": "Add Transaction",
+        "category": "Portfolio",
+        "icon": "$(add)"
+      },
+      {
+        "command": "portfolioReader.openChat",
+        "title": "Open AI Assistant",
+        "category": "Portfolio",
+        "icon": "$(comment-discussion)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "portfolioReader.addTransaction",
+          "when": "view == portfolioReader.dashboardView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "portfolioReader.openDashboard",
+          "when": "view == portfolioReader.dashboardView",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "portfolioReader.openDashboard"
+        },
+        {
+          "command": "portfolioReader.addTransaction"
+        },
+        {
+          "command": "portfolioReader.openChat"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Portfolio Reader",
+      "properties": {
+        "portfolioReader.csvPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "Absolute path of the portfolio CSV. Empty means My_Portfolio.csv in the workspace (root or Portfolio_Reader/)."
+        },
+        "portfolioReader.defaultProvider": {
+          "type": "string",
+          "enum": [
+            "opencode",
+            "gemini",
+            "groq",
+            "ollama",
+            "openrouter",
+            "puter",
+            "llamacpp",
+            "claudecode"
+          ],
+          "default": "opencode",
+          "description": "Default AI provider."
+        },
+        "portfolioReader.defaultModel": {
+          "type": "string",
+          "default": "deepseek-v4-pro",
+          "description": "Default AI model. OpenCode models are stored without the opencode-go/ prefix."
+        },
+        "portfolioReader.claudeCode.path": {
+          "type": "string",
+          "default": "claude",
+          "scope": "machine-overridable",
+          "description": "Path of the Claude Code CLI used by the claudecode provider (Claude subscription, no API key)."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "portfolioReader",
+          "title": "Portfolio Reader",
+          "icon": "media/activitybar-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "portfolioReader": [
+        {
+          "id": "portfolioReader.dashboardView",
+          "name": "Portfolio",
+          "type": "webview",
+          "contextualTitle": "Portfolio Reader"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run build",
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "smoke:webview": "npm run build && node scripts/webview-smoke.mjs",
+    "smoke:host": "npm run build && node scripts/host-smoke.mjs",
+    "preview": "npm run build && node scripts/preview.mjs",
+    "package": "vsce package --no-dependencies --allow-missing-repository --out ../portfolio-reader-0.1.0.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.1",
+    "esbuild": "^0.24.2",
+    "jsdom": "^31.0.1",
+    "plotly.js-dist-min": "^2.35.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

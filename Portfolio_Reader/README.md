@@ -30,3 +30,7 @@ Portfolio_Reader.py is a Streamlit web application designed to help users upload
 
 ## License
 This project is licensed under the MIT License.
+
+## VS Code extension
+
+The folder `vscode-extension/` contains a VS Code extension for the same CSV portfolio. Its package is `portfolio-reader-0.1.0.vsix`. See `vscode-extension/README.md`.

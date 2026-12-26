@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-preview/
+*.vsix
+*.csv
+.env
+.env.*
+!media/icon.png

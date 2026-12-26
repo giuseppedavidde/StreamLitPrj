@@ -8,3 +8,4 @@ agents/__pycache__/*.pyc
 agents_backup/*
 agents/*
 My_Portfolio.csv
+*.vsix

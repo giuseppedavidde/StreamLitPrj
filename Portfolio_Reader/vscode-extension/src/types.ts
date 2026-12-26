@@ -1,0 +1,159 @@
+/** Types shared by the extension host and the webview. */
+import type { HistoryRow } from './core/history';
+import type { EvaluatedRow, TransactionInput } from './core/portfolio';
+
+export type ProviderType =
+  | 'opencode'
+  | 'gemini'
+  | 'groq'
+  | 'ollama'
+  | 'openrouter'
+  | 'puter'
+  | 'llamacpp'
+  | 'claudecode';
+
+export const PROVIDER_TYPES: ProviderType[] = [
+  'opencode',
+  'gemini',
+  'groq',
+  'ollama',
+  'openrouter',
+  'puter',
+  'llamacpp',
+  'claudecode',
+];
+
+export const PROVIDER_LABELS: Record<ProviderType, string> = {
+  opencode: '🔵 OpenCode Go (CLI, low cost)',
+  gemini: '☁️ Gemini (Cloud)',
+  groq: '⚡ Groq (LPU Cloud)',
+  ollama: '🖥️ Ollama (Local)',
+  openrouter: '🌐 OpenRouter (Unified API)',
+  puter: '🧠 Puter (Free / Claude)',
+  llamacpp: '🦙 LlamaCpp (TurboQuant, local)',
+  claudecode: '🟣 Claude Code (CLI, Claude subscription)',
+};
+
+export const PROVIDER_ENV_KEY: Record<ProviderType, string> = {
+  opencode: 'OPENCODE_GO_API_KEY',
+  gemini: 'GOOGLE_API_KEY',
+  groq: 'GROQ_API_KEY',
+  ollama: 'OLLAMA_API_KEY',
+  openrouter: 'OPENROUTER_API_KEY',
+  puter: 'PUTER_API_KEY',
+  llamacpp: 'LLAMACPP_API_KEY',
+  claudecode: '',
+};
+
+export const PROVIDER_MODELS: Record<ProviderType, string[]> = {
+  opencode: [
+    'deepseek-v4-pro',
+    'deepseek-v4.1-flash',
+    'glm-5.2',
+    'glm-5.3',
+    'glm-5.3-flash',
+    'kimi-k2.7-code',
+    'kimi-k3',
+    'kimi-k3.1-pro',
+    'minimax-m3',
+    'minimax-m3.1-flash',
+    'mimo-v2.6-pro',
+    'mimo-v2.6-flash',
+    'qwen3.7-plus',
+    'qwen3.8-max',
+    'qwen3.8-flash',
+    'grok-4.7',
+    'gemini-4-argon',
+    'gpt-5.6-luna',
+    'gpt-6-luna',
+    'claude-haiku-5-5',
+    'hy3',
+    'hy4',
+    'hy4-preview',
+    'longcat-2.0',
+    'longcat-2.5-free',
+    'step-5-preview',
+    'beam-free',
+    'muse-spark-1.2-contributor',
+    'muse-spark-1.3-contributor',
+    'iceman-contributor-free',
+  ],
+  gemini: [
+    'gemini-3-pro-preview',
+    'gemini-3-flash-preview',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.5-pro',
+    'gemini-1.5-flash',
+    'gemini-1.5-pro',
+  ],
+  groq: [
+    'moonshotai/kimi-k2-instruct',
+    'llama-3.3-70b-versatile',
+    'llama-3.1-8b-instant',
+    'llama3-70b-8192',
+    'llama3-8b-8192',
+    'mixtral-8x7b-32768',
+    'gemma2-9b-it',
+  ],
+  ollama: ['llama3.2', 'llama3.1', 'qwen2.5', 'mistral', 'gemma2'],
+  openrouter: [
+    'anthropic/claude-sonnet-4',
+    'google/gemini-2.5-flash',
+    'openai/gpt-4o-mini',
+    'meta-llama/llama-3.3-70b-instruct',
+  ],
+  llamacpp: ['local-model'],
+  claudecode: ['sonnet', 'opus', 'haiku', 'fable'],
+  puter: [
+    'claude-sonnet-4-5',
+    'claude-3-7-sonnet',
+    'claude-3-5-sonnet',
+    'claude-3-haiku',
+    'gemini-2.5-flash',
+    'gemini-1.5-pro',
+  ],
+};
+
+export interface AiConfig {
+  provider: ProviderType;
+  model: string;
+}
+
+export interface AiConfigState extends AiConfig {
+  keySet: boolean;
+  models: string[];
+  envKeyAvailable: boolean;
+}
+
+export type Page = 'dashboard' | 'operations' | 'stock' | 'chat';
+export interface ChatMessage { role: 'user' | 'assistant'; content: string }
+export interface PortfolioState {
+  filePath: string | null;
+  error: string | null;
+  columns: string[];
+  rows: string[][];
+  tickers: string[];          // sorted unique symbols
+  loading: boolean;           // prices are in progress
+  analysis: { rows: EvaluatedRow[]; usdRateMissing: boolean; updatedAt: string } | null;
+}
+export interface StockRequest { symbol: string; start: string; end: string; maPeriod: number }
+export interface StockResult extends StockRequest { currency: string; rows: HistoryRow[]; adjustedEnd: boolean }
+export type WebviewMessage =
+  | { type: 'ready' } | { type: 'refreshAll' } | { type: 'openCsv' }
+  | { type: 'transaction'; input: TransactionInput }
+  | { type: 'loadStock'; request: StockRequest }
+  | { type: 'setAiConfig'; provider: ProviderType; model: string }
+  | { type: 'setApiKey'; provider: ProviderType; apiKey: string }
+  | { type: 'clearApiKey'; provider: ProviderType }
+  | { type: 'chatSend'; requestId: string; text: string } | { type: 'chatClear' };
+export type HostMessage =
+  | { type: 'init'; version: string; ai: AiConfigState; chat: ChatMessage[] }
+  | { type: 'portfolio'; state: PortfolioState }
+  | { type: 'transactionResult'; ok: boolean; message: string }
+  | { type: 'stockResult'; result: StockResult } | { type: 'stockError'; message: string }
+  | { type: 'aiConfig'; config: AiConfigState }
+  | { type: 'chatChunk'; requestId: string; text: string } | { type: 'chatDone'; requestId: string; text: string }
+  | { type: 'chatError'; requestId: string; message: string } | { type: 'chatHistory'; messages: ChatMessage[] }
+  | { type: 'navigate'; page: Page }
+  | { type: 'toast'; level: 'info' | 'warn' | 'error' | 'success'; message: string };
