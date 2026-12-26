@@ -29,8 +29,28 @@ export function activate(context: vscode.ExtensionContext): void {
   }
 
   context.subscriptions.push(
+    vscode.commands.registerCommand('portfolioReader.syncBrokers', async () => {
+      await view.reveal('brokers');
+      await service.brokers.syncBrokers(true);
+    }),
+    vscode.commands.registerCommand('portfolioReader.importBrokerCsv', async () => {
+      await view.reveal('brokers');
+      try {
+        await service.brokers.pickImport();
+      } catch (error) {
+        void vscode.window.showErrorMessage((error as Error).message);
+      }
+    }),
+    vscode.commands.registerCommand('portfolioReader.bitpandaTypes', async () => {
+      output.show();
+      await service.brokers.showBitpandaTypes();
+    }),
+  );
+
+  const watched = ['csvPath', 'dataRepoPath', 'downloadsPath', 'instrumentAliases', 'brokerUrls', 'excludedInstruments'];
+  context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration('portfolioReader.csvPath')) void service.reload(false);
+      if (watched.some((key) => event.affectsConfiguration(`portfolioReader.${key}`))) void service.reload(false);
     }),
   );
 

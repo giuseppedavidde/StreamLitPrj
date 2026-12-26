@@ -1,6 +1,6 @@
 /** File access for the portfolio CSV. No VS Code dependency. */
-import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, chmodSync } from 'node:fs';
-import { join } from 'node:path';
+import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, chmodSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { parseCsv, serializeCsv, type CsvTable } from './core/csv';
 
 export function readPortfolio(path: string): CsvTable {
@@ -21,6 +21,17 @@ export function savePortfolio(path: string, table: CsvTable): void {
     rmSync(temporary, { force: true });
     throw error;
   }
+}
+
+/** Copies the file to `backup_<date>_<time>/` beside it. The file name stays, so that git ignore rules stay valid. */
+export function backupPortfolio(path: string, now: Date): string {
+  const target = realpathSync(path);
+  const stamp = now.toLocaleString('sv-SE').replace(' ', '_').replace(/:/g, '');
+  const folder = join(dirname(target), `backup_${stamp}`);
+  mkdirSync(folder);
+  const backup = join(folder, basename(target));
+  copyFileSync(target, backup, constants.COPYFILE_EXCL);
+  return backup;
 }
 
 export function findPortfolio(configured: string, folders: readonly string[]): string | null {

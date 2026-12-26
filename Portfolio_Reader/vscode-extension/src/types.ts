@@ -1,6 +1,13 @@
 /** Types shared by the extension host and the webview. */
+import type { EvaluatedOption } from './core/options';
+import type { Assignments, BrokerId, BrokerSnapshot, OwnerSplit } from './brokers/types';
+import type { CsvUpdate } from './core/csvUpdate';
 import type { HistoryRow } from './core/history';
+import type { Allocation, QuantityDifference } from './core/live';
 import type { EvaluatedRow, TransactionInput } from './core/portfolio';
+import type { RepoStatus } from './git/dataRepo';
+import type { Format } from './importers/index';
+import type { Preview } from './importers/store';
 
 export type ProviderType =
   | 'opencode'
@@ -126,7 +133,40 @@ export interface AiConfigState extends AiConfig {
   envKeyAvailable: boolean;
 }
 
-export type Page = 'dashboard' | 'operations' | 'stock' | 'chat';
+export type Page = 'dashboard' | 'operations' | 'stock' | 'chat' | 'brokers';
+export type PortfolioView = 'csv' | 'live';
+export type ImportPreview = Preview;
+export interface BrokerCard {
+  id: BrokerId;
+  configured: boolean;
+  syncing: boolean;
+  stale: boolean;
+  asOf: string | null;
+  syncedAt: string | null;
+  error: string | null;
+  positions: number;
+  value: number | null;       // EUR
+  issues: { instrument: string; name: string; text: string }[];
+  skipped: BrokerSnapshot['skipped'];
+}
+export interface BrokersState {
+  view: PortfolioView;
+  brokers: BrokerCard[];
+  csvValue: number | null;    // EUR value of the CSV shares that no broker replaces
+  assignments: Assignments;
+  allocations: Allocation[];  // Others and unassigned shares of the CSV, with their owners
+  held: Record<string, Partial<Record<BrokerId, number>>>; // by CSV symbol, information only
+  differences: QuantityDifference[];
+  git: RepoStatus;
+  found: { name: string; format: Format }[];
+  preview: ImportPreview | null;
+}
+/** Is the CSV in the data repository? `commit`: under Portfolio/, so the Commit button includes it. */
+export type CsvLocation = 'commit' | 'repo' | 'local';
+export interface CsvUpdatePreview extends Pick<CsvUpdate, 'changes' | 'kept' | 'excluded'> {
+  path: string; location: CsvLocation;
+  costBefore: number | null; costAfter: number | null; // EUR, all rows
+}
 export interface ChatMessage { role: 'user' | 'assistant'; content: string }
 export interface PortfolioState {
   filePath: string | null;
@@ -135,7 +175,7 @@ export interface PortfolioState {
   rows: string[][];
   tickers: string[];          // sorted unique symbols
   loading: boolean;           // prices are in progress
-  analysis: { rows: EvaluatedRow[]; usdRateMissing: boolean; updatedAt: string } | null;
+  analysis: { rows: EvaluatedRow[]; options: EvaluatedOption[]; usdRateMissing: boolean; updatedAt: string } | null;
 }
 export interface StockRequest { symbol: string; start: string; end: string; maPeriod: number }
 export interface StockResult extends StockRequest { currency: string; rows: HistoryRow[]; adjustedEnd: boolean }
@@ -146,10 +186,20 @@ export type WebviewMessage =
   | { type: 'setAiConfig'; provider: ProviderType; model: string }
   | { type: 'setApiKey'; provider: ProviderType; apiKey: string }
   | { type: 'clearApiKey'; provider: ProviderType }
-  | { type: 'chatSend'; requestId: string; text: string } | { type: 'chatClear' };
+  | { type: 'chatSend'; requestId: string; text: string } | { type: 'chatClear' }
+  | { type: 'setView'; view: PortfolioView }
+  | { type: 'brokerOpen' | 'brokerConfigure' | 'brokerRemove' | 'brokerSync'; broker: BrokerId }
+  | { type: 'copyGuidePrompt'; broker: BrokerId }
+  | { type: 'depositCost' } | { type: 'opening'; broker: BrokerId; instrument: string }
+  | { type: 'assignPart'; symbol: string; part: 'Others' | 'unassigned'; split: OwnerSplit | null }
+  | { type: 'importPick' } | { type: 'importFound'; name: string } | { type: 'importConfirm' } | { type: 'importCancel' }
+  | { type: 'csvUpdatePreview' } | { type: 'csvUpdateConfirm' } | { type: 'csvUpdateCancel' }
+  | { type: 'gitFetch' } | { type: 'gitCommit' } | { type: 'gitPush' } | { type: 'pickDataRepo' };
 export type HostMessage =
   | { type: 'init'; version: string; ai: AiConfigState; chat: ChatMessage[] }
   | { type: 'portfolio'; state: PortfolioState }
+  | { type: 'brokers'; state: BrokersState }
+  | { type: 'csvUpdate'; preview: CsvUpdatePreview | null }
   | { type: 'transactionResult'; ok: boolean; message: string }
   | { type: 'stockResult'; result: StockResult } | { type: 'stockError'; message: string }
   | { type: 'aiConfig'; config: AiConfigState }

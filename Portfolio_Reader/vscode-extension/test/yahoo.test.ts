@@ -46,7 +46,7 @@ describe('YahooClient', () => {
 
   it('tries the second host after HTTP 429', async () => {
     const api = fake((url) => (url.includes('query1') ? [429] : [200, chart(10)]));
-    await expect(new YahooClient(api.fetch).quote('AAA')).resolves.toEqual({ price: 10, currency: 'USD' });
+    await expect(new YahooClient(api.fetch).quote('AAA')).resolves.toMatchObject({ price: 10, currency: 'USD', date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
     expect(api.urls[1]).toContain('query2');
   });
 
@@ -74,5 +74,20 @@ describe('YahooClient', () => {
     expect(rates.GBp).toBeCloseTo(0.012);
     expect(rates.USD).toBeCloseTo(0.9);
     expect(log.join()).toContain('NOPE');
+  });
+});
+
+describe('YahooClient for brokers', () => {
+  it('gives the ticker of an ISIN, or null', async () => {
+    const api = fake((url) => (url.includes('XX0000000000') ? [200, { quotes: [{ symbol: 'ZZZ.DE' }] }] : [404]));
+    const client = new YahooClient(api.fetch);
+    expect(await client.ticker('XX0000000000')).toBe('ZZZ.DE');
+    expect(await client.ticker('XX0000000019')).toBeNull();
+  });
+
+  it('adds the requested currencies to the rates', async () => {
+    const api = fake(() => [200, chart(0.9, 'EUR')]);
+    const { rates } = await new YahooClient(api.fetch).market([], () => undefined, ['CHF', 'EUR']);
+    expect(Object.keys(rates).sort()).toEqual(['CHF', 'EUR', 'USD']);
   });
 });

@@ -1,4 +1,5 @@
 import { formatNumber, toNumber, type CsvTable } from './csv';
+import { shareTolerance } from './split';
 
 export const FOREX_SYMBOL = 'USDEUR=X';
 export const CURRENCIES = ['USD', 'EUR'] as const;
@@ -12,6 +13,12 @@ const BROKER_COLUMNS = {
 export type Broker = keyof typeof BROKER_COLUMNS;
 export const BROKERS = Object.keys(BROKER_COLUMNS) as Broker[];
 type Pair = [invested: number, shares: number];
+
+/** API brokers inside the Others columns. Each one has its own columns for the shares and the cost. */
+export const DETAIL_BROKERS = ['IBKR', 'Bitpanda', 'eToro'] as const;
+export type DetailBroker = (typeof DETAIL_BROKERS)[number];
+const detailColumns = (name: DetailBroker): [string, string, string] =>
+  [`${name} Shares`, `${name} Invested (USD)`, `${name} Invested (EUR)`];
 
 export interface TransactionInput {
   symbol: string; broker: Broker; currency: Currency;
@@ -170,13 +177,22 @@ export function applyTransaction(source: CsvTable, input: TransactionInput): Csv
   write(brokerCols[broker][0], invested);
   write(brokerCols[broker][1], held);
   write(brokerCols[broker][2], held > EPS ? invested / held : 0);
+  if (broker === 'Others') {
+    // After a sale, the brokers inside Others cannot have more shares than Others.
+    const columns = DETAIL_BROKERS.map(detailColumns)
+      .map((names) => names.map((name) => table.columns.indexOf(name))).filter(([column]) => column! >= 0);
+    const sum = columns.reduce((all, [column]) => all + cell(column!), 0);
+    if (sum - held > shareTolerance(held)) {
+      for (const column of columns.flat()) if (column >= 0 && cell(column)) write(column, cell(column) * (held / sum));
+    }
+  }
   if (mode !== 'delta' || side === 'Buy') target[dateCol] = date;
   updateTotals(table);
   return table;
 }
 
 /** The totals are only on the first row, as in the Streamlit app. */
-function updateTotals(table: CsvTable): void {
+export function updateTotals(table: CsvTable): void {
   for (const c of CURRENCIES) {
     const investedCol = findColumn(table, `Invested (${c})`);
     const totalCol = findColumn(table, `Total Invested (${c})`);
@@ -185,7 +201,7 @@ function updateTotals(table: CsvTable): void {
   }
 }
 
-export interface Quote { price: number; currency: string }
+export interface Quote { price: number; currency: string; date?: string }
 export interface EvaluatedRow {
   symbol: string; category: string; invested: number | null; value: number | null; shares: number;
   priceUsd: number | null; priceEur: number | null; costUsd: number | null; costEur: number | null;
@@ -195,6 +211,135 @@ export interface EvaluatedRow {
 export function portfolioSymbols(table: CsvTable): string[] {
   const index = symbolColumn(table);
   return table.rows.map((row) => row[index] ?? '').filter((symbol) => symbol.trim() && symbol !== FOREX_SYMBOL);
+}
+
+/** The shares of one CSV row that one broker holds. `unassigned` has no broker column. */
+export interface CsvPart {
+  symbol: string; category: string; part: Broker | DetailBroker | 'unassigned';
+  shares: number; investedUsd: number; investedEur: number;
+}
+
+/** Splits each row by broker. Read only: the table does not change. */
+export const csvParts = (table: CsvTable): CsvPart[] => table.rows.flatMap((row) => rowParts(table, row));
+
+export function rowParts(table: CsvTable, row: readonly string[]): CsvPart[] {
+  const column = (name: string): number => {
+    const wanted = name.trim().toLowerCase();
+    return table.columns.findIndex((item) => item.trim().toLowerCase() === wanted);
+  };
+  const symbol = row[symbolColumn(table)] ?? '';
+  if (!symbol.trim() || symbol === FOREX_SYMBOL) return [];
+  const text = (name: string): string => row[column(name)] ?? '';
+  const cell = (name: string): number => toNumber(text(name));
+  const make = (part: CsvPart['part'], shares: number, usd = 0, eur = 0): CsvPart => ({
+    symbol, category: text('Category'), part, shares, investedUsd: usd, investedEur: eur,
+  });
+  const buckets = Object.fromEntries(CURRENCIES.map((c) => {
+    const invested = cell(`Invested (${c})`);
+    const cost = cell(`Share cost (${c})`);
+    return [c, [invested, cost > 0 ? invested / cost : 0]];
+  })) as unknown as Record<Currency, Pair>;
+  const positions = Object.fromEntries(BROKERS.map((name) => [
+    name, [cell(BROKER_COLUMNS[name][0]), cell(BROKER_COLUMNS[name][1])],
+  ])) as unknown as Record<Broker, Pair>;
+  let total = cell('Shares');
+
+  // The brokers inside Others come out first, with their known cost. If Others is smaller, they go down.
+  const details = DETAIL_BROKERS.map((name) => ({ name, values: detailColumns(name).map(cell) as [number, number, number] }))
+    .filter(({ values }) => values[0] > 0);
+  const detailShares = details.reduce((sum, { values }) => sum + values[0], 0);
+  const others = positions.Others[1];
+  const scale = detailShares - others > shareTolerance(others) ? others / detailShares : 1;
+  const own: CsvPart[] = [];
+  for (const { name, values } of scale > 0 ? details : []) {
+    const shares = values[0] * scale;
+    const usd = Math.min(values[1] * scale, buckets.USD[0]);
+    const eur = Math.min(values[2] * scale, buckets.EUR[0]);
+    own.push(make(name, shares, usd, eur));
+    buckets.USD[0] -= usd;
+    buckets.EUR[0] -= eur;
+    positions.Others[0] = Math.max(0, positions.Others[0] - usd - eur);
+    positions.Others[1] = Math.max(0, positions.Others[1] - shares);
+    total -= shares;
+  }
+
+  const currencies = inferBrokerCurrencies(positions, buckets);
+  const rest: Record<Currency, number> = { USD: buckets.USD[0], EUR: buckets.EUR[0] };
+  let left = total;
+  for (const broker of BROKERS) {
+    const [invested, shares] = positions[broker];
+    if (!(shares > EPS)) continue;
+    const item = make(broker, shares);
+    const currency = currencies?.[broker];
+    const used: Record<Currency, number> = { USD: 0, EUR: 0 };
+    if (currency && invested > EPS) used[currency] = invested;
+    else {
+      const ratio = total > EPS ? Math.min(1, shares / total) : 1;
+      for (const c of CURRENCIES) used[c] = buckets[c][0] * ratio;
+    }
+    item.investedUsd = used.USD;
+    item.investedEur = used.EUR;
+    for (const c of CURRENCIES) rest[c] -= used[c];
+    left -= shares;
+    own.push(item);
+  }
+  const usd = rest.USD > EPS ? rest.USD : 0;
+  const eur = rest.EUR > EPS ? rest.EUR : 0;
+  const last = own.at(-1);
+  // A row without shares keeps one empty part, so that the live view still shows it.
+  if (left > EPS || !last) own.push(make('unassigned', left > EPS ? left : 0, usd, eur));
+  else {
+    last.investedUsd += usd;
+    last.investedEur += eur;
+  }
+  return own;
+}
+
+export interface Holding { shares: number; investedUsd: number; investedEur: number }
+/** `Others` has only the shares that no detail broker holds. */
+export type RowContent = Partial<Record<Broker | DetailBroker, Holding>>;
+
+/** Writes all quantity and cost cells of one row. The row must be in the table: new columns can appear. */
+export function writeRow(table: CsvTable, row: string[], content: RowContent): void {
+  const set = (name: string, value: number, digits: number): void => {
+    const exists = table.columns.some((column) => column.trim().toLowerCase() === name.trim().toLowerCase());
+    if (!exists && value === 0) return;
+    const index = findColumn(table, name);
+    // An empty cell is already 0.
+    if (value !== 0 || toNumber(row[index]) !== 0) row[index] = formatNumber(Number(value.toFixed(digits)));
+  };
+  const sum = (items: (Holding | undefined)[]): Holding => items.reduce<Holding>((all, item) => ({
+    shares: all.shares + (item?.shares ?? 0),
+    investedUsd: all.investedUsd + (item?.investedUsd ?? 0),
+    investedEur: all.investedEur + (item?.investedEur ?? 0),
+  }), { shares: 0, investedUsd: 0, investedEur: 0 });
+  const all = sum(Object.values(content));
+  set('Shares', all.shares, 8);
+  // Shares with a USD cost and shares with an EUR cost have separate average costs.
+  const usdShares = Object.values(content).reduce((total, item) => {
+    const cost = item.investedUsd + item.investedEur;
+    return total + (cost > 0 ? item.shares * (item.investedUsd / cost) : 0);
+  }, 0);
+  const average = (invested: number, shares: number): number => (shares > 0 ? invested / shares : 0);
+  set('Invested (USD)', all.investedUsd, 6);
+  set('Share cost (USD)', average(all.investedUsd, usdShares), 8);
+  set('Invested (EUR)', all.investedEur, 6);
+  set('Share cost (EUR)', average(all.investedEur, all.shares - usdShares), 8);
+  for (const name of BROKERS) {
+    const item = name === 'Others'
+      ? sum([content.Others, ...DETAIL_BROKERS.map((detail) => content[detail])]) : sum([content[name]]);
+    const invested = item.investedUsd + item.investedEur;
+    set(BROKER_COLUMNS[name][0], invested, 6);
+    set(BROKER_COLUMNS[name][1], item.shares, 8);
+    set(BROKER_COLUMNS[name][2], average(invested, item.shares), 8);
+  }
+  for (const name of DETAIL_BROKERS) {
+    const item = sum([content[name]]);
+    const [shares, usd, eur] = detailColumns(name);
+    set(shares, item.shares, 8);
+    set(usd, item.investedUsd, 6);
+    set(eur, item.investedEur, 6);
+  }
 }
 
 /** A value that cannot be calculated is null, never 0. */

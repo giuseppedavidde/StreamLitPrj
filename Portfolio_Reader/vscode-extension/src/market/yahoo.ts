@@ -83,13 +83,22 @@ export class YahooClient {
     const last = toBars(result).at(-1);
     const currency = result.meta?.currency;
     if (!last || !currency) throw new Error(`Nessun prezzo per ${symbol}`);
-    const quote = { price: last.close, currency };
+    const quote = { price: last.close, currency, date: last.date };
     this.quotes.set(symbol, { at: this.now(), quote });
     return quote;
   }
 
+  /** Yahoo ticker of an ISIN, or null. */
+  async ticker(isin: string): Promise<string | null> {
+    try {
+      return await this.resolve(isin);
+    } catch {
+      return null;
+    }
+  }
+
   /** Symbols and currencies without data stay out of the result. */
-  async market(symbols: readonly string[], log: (line: string) => void): Promise<{ quotes: Map<string, Quote>; rates: Record<string, number> }> {
+  async market(symbols: readonly string[], log: (line: string) => void, currencies: readonly string[] = []): Promise<{ quotes: Map<string, Quote>; rates: Record<string, number> }> {
     const quotes = new Map<string, Quote>();
     const queue = [...new Set(symbols)];
     const worker = async (): Promise<void> => {
@@ -100,7 +109,7 @@ export class YahooClient {
     };
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
     const rates: Record<string, number> = { EUR: 1 };
-    for (const currency of new Set(['USD', ...[...quotes.values()].map((quote) => quote.currency)])) {
+    for (const currency of new Set(['USD', ...[...quotes.values()].map((quote) => quote.currency), ...currencies])) {
       if (currency in rates) continue;
       // Yahoo quotes London in pence (GBp).
       const base = currency === 'GBp' ? 'GBP' : currency;

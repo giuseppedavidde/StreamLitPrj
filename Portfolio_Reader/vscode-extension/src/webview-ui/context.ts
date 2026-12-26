@@ -1,6 +1,8 @@
 import type {
   AiConfigState,
+  BrokersState,
   ChatMessage,
+  CsvUpdatePreview,
   Page,
   PortfolioState,
   StockResult,
@@ -13,6 +15,8 @@ export interface UiState {
   page: Page;
   version: string;
   portfolio: PortfolioState;
+  brokers: BrokersState | null;
+  csvUpdate: CsvUpdatePreview | null;
   stock: StockResult | null;
   stockError: string | null;
   stockLoading: boolean;

@@ -4,6 +4,7 @@ import type { Page, UiContext } from './context';
 
 const NAV: Array<{ page: Page; label: string }> = [
   { page: 'dashboard', label: '📊 Dashboard' },
+  { page: 'brokers', label: '🏦 Broker' },
   { page: 'operations', label: '➕ Operazioni' },
   { page: 'stock', label: '🔎 Analisi titolo' },
   { page: 'chat', label: '💬 Assistant AI' },

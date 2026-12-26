@@ -1,9 +1,11 @@
 import type { EvaluatedRow } from '../core/portfolio';
 import { summarize, type Summary } from '../core/summary';
 import * as charts from './charts';
+import { liveWarnings, renderStrip, viewSelector } from './brokers';
 import type { UiContext } from './context';
 import { clear, el, fmtEur, fmtPct } from './dom';
 import { renderHero } from './hero';
+import { renderOptions } from './options';
 
 const ENTER_MS = 600;
 let enteredAt = 0;
@@ -82,9 +84,12 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
         el('h1', { text: '📊 Dashboard' }),
         el('p', { className: 'muted', text: portfolio.loading && analysis ? `${updated} · aggiornamento in corso…` : updated }),
       ]),
-      el('div', { className: 'page-actions' }, [refresh]),
+      el('div', { className: 'page-actions' }, [viewSelector(ctx), refresh]),
     ]),
   );
+
+  const live = ctx.state.brokers?.view === 'live' ? ctx.state.brokers : null;
+  if (live) root.append(...liveWarnings(live));
 
   if (portfolio.error) {
     root.append(el('div', { className: 'alert error', text: portfolio.error }), openCsvButton(ctx));
@@ -94,18 +99,18 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
     if (portfolio.loading) {
       root.append(card('⏳ Prezzi in caricamento', 'Recupero delle quotazioni in corso…').section);
     } else if (!portfolio.filePath) {
-      const empty = card('📄 Nessun file CSV', 'Apri il CSV del portafoglio (separatore ;) per iniziare.');
+      const empty = card('📄 Nessun file CSV', 'Apri il CSV del portafoglio (separatore ;) oppure collega un broker nella pagina Broker.');
       empty.body.append(openCsvButton(ctx));
       root.append(empty.section);
     }
     return;
   }
-  if (analysis.rows.length === 0) {
+  if (analysis.rows.length === 0 && analysis.options.length === 0) {
     root.append(card('📊 Portafoglio vuoto', 'Il portafoglio non contiene titoli.').section);
     return;
   }
 
-  const summary = summarize(analysis.rows);
+  const summary = summarize(analysis.rows, analysis.options);
   if (analysis.usdRateMissing) {
     root.append(el('div', { className: 'alert warn', text: 'Cambio USD/EUR non disponibile: le posizioni in dollari sono escluse dai totali.' }));
   }
@@ -117,7 +122,20 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
       }),
     );
   }
-  root.append(renderHero(summary));
+  if (summary.noCost.length > 0) {
+    root.append(el('div', {
+      className: 'alert warn', text: `Costo non disponibile, esclusi dal guadagno: ${summary.noCost.join(', ')}`,
+    }));
+  }
+  const expired = analysis.options.filter((option) => option.expired).map((option) => option.label);
+  if (expired.length > 0) {
+    root.append(el('div', {
+      className: 'alert warn',
+      text: `Opzioni scadute, escluse dai totali: ${expired.join(', ')}. Sincronizza IBKR per aggiornarle.`,
+    }));
+  }
+  root.append(renderHero(summary, live ? renderStrip(ctx, live) : null));
+  if (analysis.options.length > 0) root.append(renderOptions(analysis.options));
 
   const host = el('div', { className: 'dashboard-cards' });
   const elapsed = Date.now() - enteredAt;
@@ -142,10 +160,12 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
     host.append(section);
   };
 
+  const short = summary.valued.filter((row) => (row.value ?? 0) < 0).map((row) => row.symbol);
   addCard('🗺️ Mappa del portafoglio', 'Area = valore di oggi, colore = rendimento.', [
     summary.valued.some((row) => (row.value ?? 0) > 0)
       ? chartBox((element) => charts.treemapChart(element, summary))
       : emptyText(),
+    ...(short.length > 0 ? [el('p', { className: 'muted', text: `Posizioni corte non mostrate: ${short.join(', ')}.` })] : []),
   ]);
   addCard('🥧 Capitale per categoria', 'Capitale investito e valore di oggi.', [categoryPair(summary, chartBox)]);
   addCard('📊 Guadagno per titolo', 'In euro.', [
@@ -170,13 +190,16 @@ function donutPair(
   chartBox: ChartBox,
 ): HTMLElement {
   const colors = charts.labelColors(names);
-  const donut = (title: string, values: readonly number[]): HTMLElement =>
-    el('div', {}, [
+  const donut = (title: string, values: readonly number[]): HTMLElement => {
+    // A donut cannot show a zero or a negative slice.
+    const shown = names.map((name, index) => ({ name, value: values[index]! })).filter((item) => item.value > 0);
+    return el('div', {}, [
       el('h3', { text: title }),
-      values.reduce((sum, value) => sum + value, 0) > 0
-        ? chartBox((element) => charts.donutChart(element, names, values, colors))
+      shown.length > 0
+        ? chartBox((element) => charts.donutChart(element, shown.map((item) => item.name), shown.map((item) => item.value), colors))
         : emptyText(),
     ]);
+  };
   return el('div', { className: 'two-col' }, [donut('Investito', invested), donut('Oggi', today)]);
 }
 
@@ -191,7 +214,7 @@ function categoryPair(summary: Summary, chartBox: ChartBox): HTMLElement {
 
 function weightPairs(summary: Summary, chartBox: ChartBox): HTMLElement[] {
   const nodes = summary.categories
-    .filter((category) => category.name !== 'Forex' && category.invested > 0)
+    .filter((category) => category.name !== 'Forex' && category.rows.some((row) => (row.invested ?? 0) > 0))
     .map((category) =>
       el('div', {}, [
         el('h3', { text: category.name }),

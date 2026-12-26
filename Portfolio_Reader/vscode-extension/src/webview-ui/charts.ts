@@ -230,6 +230,7 @@ export function treemapChart(element: HTMLElement, summary: Summary): void {
   const parents: string[] = [];
   const values: number[] = [];
   const colors: number[] = [];
+  const unknown = new Set<number>();
   const add = (id: string, label: string, parent: string, value: number, pct: number): void => {
     ids.push(id);
     labels.push(label);
@@ -237,13 +238,21 @@ export function treemapChart(element: HTMLElement, summary: Summary): void {
     values.push(value);
     colors.push(pct);
   };
-  // An explicit root gets a label. Plotly draws an implicit root as a dark empty strip.
-  add('root', 'Portafoglio', '', 0, summary.gainPct);
-  for (const [name, list] of groups) {
-    const invested = list.reduce((sum, row) => sum + (row.invested ?? 0), 0);
+  // Return of the shown rows only.
+  const rate = (list: readonly EvaluatedRow[]): number => {
+    const invested = list.reduce((sum, row) => sum + (row.gain === null ? 0 : row.invested ?? 0), 0);
     const gain = list.reduce((sum, row) => sum + (row.gain ?? 0), 0);
-    add(`c:${name}`, name, 'root', 0, invested === 0 ? 0 : (gain / invested) * 100);
-    for (const row of list) add(`s:${row.symbol}`, row.symbol, `c:${name}`, row.value!, row.gainPct ?? 0);
+    return invested === 0 ? 0 : (gain / invested) * 100;
+  };
+  // An explicit root gets a label. Plotly draws an implicit root as a dark empty strip.
+  add('root', 'Portafoglio', '', 0, rate(rows));
+  for (const [name, list] of groups) {
+    add(`c:${name}`, name, 'root', 0, rate(list));
+    for (const row of list) {
+      // A position without cost has no return: it must not show 0%.
+      if (row.gainPct === null) unknown.add(ids.length);
+      add(`s:${row.symbol}`, row.symbol, `c:${name}`, row.value!, row.gainPct ?? 0);
+    }
   }
   const limit = Math.max(1, ...rows.map((row) => Math.abs(row.gainPct ?? 0)));
   plot(
@@ -257,7 +266,7 @@ export function treemapChart(element: HTMLElement, summary: Summary): void {
         values,
         branchvalues: 'remainder',
         pathbar: { visible: false },
-        customdata: colors.map((pct) => `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`),
+        customdata: colors.map((pct, index) => (unknown.has(index) ? 'n/d' : `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`)),
         texttemplate: '%{label}<br>%{customdata}',
         textfont: { color: palette.sliceText, size: 13 },
         marker: {
