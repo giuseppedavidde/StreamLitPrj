@@ -1,0 +1,83 @@
+# Installed by hand in Data_for_Analysis/.github/workflows/. See the Portfolio Reader README.
+name: Portfolio refresh
+
+on:
+  schedule:
+    - cron: '52 9,13,17,22 * * 1-5'
+      timezone: 'Europe/Rome'
+    - cron: '52 9 * * 0,6'
+      timezone: 'Europe/Rome'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: portfolio-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Read the portfolio data
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: data
+          persist-credentials: false
+          sparse-checkout: Portfolio
+      - name: Read the program at a fixed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: giuseppedavidde/StreamLitPrj
+          ref: __TOOL_SHA__
+          path: tool
+          persist-credentials: false
+          sparse-checkout: Portfolio_Reader/vscode-extension
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      # No install script runs. No key is available here.
+      - name: Build
+        working-directory: tool/Portfolio_Reader/vscode-extension
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build:cloud
+      - name: Read the last automatic data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          url="https://github.com/$GITHUB_REPOSITORY.git"
+          status=0
+          git ls-remote --exit-code "$url" refs/heads/portfolio-auto > /dev/null || status=$?
+          case "$status" in
+            0) git clone --quiet --depth 1 --single-branch --branch portfolio-auto "$url" auto ;;
+            2) git init --quiet -b portfolio-auto auto && git -C auto remote add origin "$url" ;;
+            *) echo 'GitHub non risponde.'; exit 1 ;;
+          esac
+      # The only step with the broker keys. It has no GitHub token.
+      - name: Refresh
+        env:
+          TZ: Europe/Rome
+          IBKR_FLEX_TOKEN: ${{ secrets.IBKR_FLEX_TOKEN }}
+          IBKR_FLEX_QUERY_ID: ${{ secrets.IBKR_FLEX_QUERY_ID }}
+          BITPANDA_API_KEY: ${{ secrets.BITPANDA_API_KEY }}
+          ETORO_API_KEY: ${{ secrets.ETORO_API_KEY }}
+          ETORO_USER_KEY: ${{ secrets.ETORO_USER_KEY }}
+        run: node tool/Portfolio_Reader/vscode-extension/dist-cloud/refresh.cjs data auto/auto.json auto/auto.json
+      # One commit without a parent: the history does not grow.
+      - name: Save to the branch portfolio-auto
+        working-directory: auto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add auto.json
+          commit=$(git commit-tree "$(git write-tree)" -m 'Portfolio: aggiornamento automatico')
+          git push --quiet --force origin "$commit:refs/heads/portfolio-auto"

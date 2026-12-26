@@ -1,6 +1,7 @@
 /** Broker page, custody strip, view selector and live warnings. Broker data goes into the DOM as text only. */
 import { GUIDES } from '../brokers/guides';
 import { BROKER_IDS, type BrokerId, type Owner, type OwnerSplit } from '../brokers/types';
+import type { AutoInfo } from '../core/autoState';
 import type { Allocation } from '../core/live';
 import { OWNERS, parseQuantity, partKey, shareTolerance, splitShares } from '../core/split';
 import type { BrokerCard, BrokersState, CsvUpdatePreview, ImportPreview } from '../types';
@@ -30,12 +31,13 @@ function button(label: string, onClick: () => void, className = 'btn small'): HT
   return node;
 }
 
-function status(card: BrokerCard): { text: string; tone: string } {
+function status(card: BrokerCard, web: boolean): { text: string; tone: string } {
   if (card.syncing) return { text: 'Sincronizzazione in corso', tone: '' };
   if (card.error) return { text: 'Errore', tone: 'bad' };
   if (card.syncedAt && card.stale) return { text: 'Dati da aggiornare', tone: 'stale' };
   if (card.syncedAt) return { text: 'Aggiornato', tone: 'good' };
   if (GUIDES[card.id].kind === 'file') return { text: 'Nessun file importato', tone: '' };
+  if (web) return { text: 'Nessun dato nel repository', tone: '' };
   return { text: card.configured ? 'Configurato, ancora senza dati' : 'Da configurare', tone: '' };
 }
 
@@ -45,7 +47,7 @@ export function renderStrip(ctx: UiContext, state: BrokersState): HTMLElement {
   interface Segment { id: BrokerId | 'csv'; name: string; value: number | null; note: string; fill: 'solid' | 'stale' | 'empty' }
   const segments: Segment[] = state.brokers.map((card) => {
     const hasData = card.value !== null && card.value > 0;
-    let note = !card.syncedAt ? status(card).text
+    let note = !card.syncedAt ? status(card, ctx.state.platform === 'web').text
       : `${card.stale ? 'vecchi, ' : ''}dati del ${day(card.asOf ?? card.syncedAt)}`;
     if (card.value !== null && card.value < 0) note += ', valore netto negativo';
     return {
@@ -120,6 +122,31 @@ export function liveWarnings(state: BrokersState): HTMLElement[] {
 
 // Broker page
 
+function autoLines(auto: AutoInfo | null | undefined): HTMLElement[] {
+  if (!auto) return [];
+  const when = new Date(auto.checkedAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
+  return [
+    el('p', { className: 'muted', text: `Ultimo aggiornamento automatico: ${when}` }),
+    ...auto.problems.map((text) => el('p', { className: 'bad', text })),
+  ];
+}
+
+/** Web app: the repository is read through the GitHub API, so there are no git commands. */
+function cloudBar(ctx: UiContext, state: BrokersState): HTMLElement {
+  const { cloud } = ctx.state;
+  const published = cloud?.publishedAt
+    ? `pubblicati il ${new Date(cloud.publishedAt).toLocaleString('it-IT')}` : 'non ancora pubblicati';
+  return el('section', { className: 'repo-bar', attrs: { 'aria-label': 'Dati su GitHub' } }, [
+    el('div', { className: 'repo-text' }, [
+      el('h2', { text: 'Dati su GitHub' }),
+      el('p', { className: 'repo-path', text: `${cloud?.repo ?? ''} · ${published}` }),
+      ...autoLines(state.auto),
+      cloud?.error ? el('p', { className: 'bad', text: cloud.error }) : null,
+    ]),
+    el('div', { className: 'page-actions' }, [button('Aggiorna', () => ctx.post({ type: 'gitFetch' }))]),
+  ]);
+}
+
 function repoBar(ctx: UiContext, state: BrokersState): HTMLElement {
   const { git } = state;
   const words: string[] = [];
@@ -137,6 +164,7 @@ function repoBar(ctx: UiContext, state: BrokersState): HTMLElement {
     el('div', { className: 'repo-text' }, [
       el('h2', { text: 'Dati su GitHub' }),
       el('p', { className: git.problem ? 'bad' : '', text: words.join(' · ') }),
+      ...autoLines(state.auto),
       git.path ? el('p', { className: 'muted repo-path', text: git.path }) : null,
       git.changes.length > 0
         ? el('details', {}, [
@@ -149,6 +177,7 @@ function repoBar(ctx: UiContext, state: BrokersState): HTMLElement {
       button('Aggiorna', () => ctx.post({ type: 'gitFetch' })),
       button('Commit', () => ctx.post({ type: 'gitCommit' })),
       button('Push', () => ctx.post({ type: 'gitPush' })),
+      button('Pubblica per il web', () => ctx.post({ type: 'publishWeb' })),
       button('Scegli cartella', () => ctx.post({ type: 'pickDataRepo' }), 'btn small ghost'),
     ]),
   ]);
@@ -165,6 +194,10 @@ function dataTable(head: string[], rows: string[][]): HTMLElement {
 }
 
 function previewPanel(ctx: UiContext, preview: ImportPreview): HTMLElement {
+  const confirm = button('Conferma', () => {
+    if (ctx.state.platform === 'web') confirm.disabled = true;
+    ctx.post({ type: 'importConfirm' });
+  }, 'btn primary');
   return el('section', { className: 'import-preview' }, [
     el('h2', { text: 'Anteprima importazione' }),
     el('p', { className: 'muted', text: 'Nulla è stato scritto. Controlla le quantità e poi conferma.' }),
@@ -182,7 +215,7 @@ function previewPanel(ctx: UiContext, preview: ImportPreview): HTMLElement {
       : null,
     preview.issues.length > 0 ? el('ul', { className: 'notes' }, preview.issues.map((text) => el('li', { text }))) : null,
     el('div', { className: 'button-row' }, [
-      button('Conferma', () => ctx.post({ type: 'importConfirm' }), 'btn primary'),
+      confirm,
       button('Annulla', () => ctx.post({ type: 'importCancel' }), 'btn ghost'),
     ]),
   ]);
@@ -276,27 +309,44 @@ function guide(ctx: UiContext, id: BrokerId): HTMLElement {
   ]);
 }
 
+/** Web app: the browser file dialog. */
+function pickFiles(ctx: UiContext): void {
+  const input = el('input', { attrs: { type: 'file', accept: '.csv,text/csv', multiple: '' } });
+  input.addEventListener('change', () => {
+    void Promise.all([...(input.files ?? [])].map(async (file) => ({
+      name: file.name, modified: file.lastModified, bytes: new Uint8Array(await file.arrayBuffer()),
+    }))).then((files) => {
+      if (files.length > 0) ctx.post({ type: 'importFiles', files });
+    }).catch(() => ctx.toast('error', 'File non leggibile.'));
+  });
+  input.click();
+}
+
 function brokerRow(ctx: UiContext, card: BrokerCard): HTMLElement {
+  const web = ctx.state.platform === 'web';
   const info = GUIDES[card.id];
-  const state = status(card);
+  const state = status(card, web);
   const open = openGuides.has(card.id);
   const meta: string[] = [];
   if (card.asOf) meta.push(`Dati del ${day(card.asOf)}`);
-  if (card.syncedAt) meta.push(`${info.kind === 'api' ? 'sincronizzato' : 'importato'} il ${time(card.syncedAt)}`);
+  // In the web app, the time of a file import is not known.
+  if (card.syncedAt && !(web && info.kind === 'file')) meta.push(`${info.kind === 'api' ? 'sincronizzato' : 'importato'} il ${time(card.syncedAt)}`);
   if (card.syncedAt) meta.push(card.positions === 1 ? '1 posizione' : `${card.positions} posizioni`);
   if (card.value !== null) meta.push(fmtEur(card.value));
 
   const actions: Child[] = [];
   const main = card.configured ? 'btn small' : 'btn small primary';
-  if (info.kind === 'api') {
+  if (info.kind === 'api' && !web) {
     actions.push(button('Configura', () => ctx.post({ type: 'brokerConfigure', broker: card.id }), main));
     if (card.configured) {
       const sync = button('Sincronizza', () => ctx.post({ type: 'brokerSync', broker: card.id }), 'btn small primary');
       sync.disabled = card.syncing;
       actions.push(sync, button('Rimuovi', () => ctx.post({ type: 'brokerRemove', broker: card.id }), 'btn small ghost'));
     }
-  } else actions.push(button('Importa CSV', () => ctx.post({ type: 'importPick' }), 'btn small primary'));
-  if (card.id === 'bitpanda') actions.push(button('Costo depositi', () => ctx.post({ type: 'depositCost' })));
+  } else if (info.kind === 'file') {
+    actions.push(button('Importa CSV', () => (web ? pickFiles(ctx) : ctx.post({ type: 'importPick' })), 'btn small primary'));
+  }
+  if (card.id === 'bitpanda' && !web) actions.push(button('Costo depositi', () => ctx.post({ type: 'depositCost' })));
   actions.push(button('Apri sito', () => ctx.post({ type: 'brokerOpen', broker: card.id }), 'btn small ghost'));
   const toggle = button('Guida', () => {
     if (open) openGuides.delete(card.id);
@@ -304,10 +354,10 @@ function brokerRow(ctx: UiContext, card: BrokerCard): HTMLElement {
     ctx.renderMain();
   }, 'btn small ghost');
   toggle.setAttribute('aria-expanded', String(open));
-  actions.push(toggle);
+  if (!web || info.kind === 'file') actions.push(toggle);
 
   const opening = (instrument: string): HTMLElement | null =>
-    card.id === 'traderepublic' || card.id === 'flatex'
+    !web && (card.id === 'traderepublic' || card.id === 'flatex')
       ? button('Saldo iniziale', () => ctx.post({ type: 'opening', broker: card.id, instrument }))
       : null;
   const notes = [
@@ -458,7 +508,7 @@ function ownerTable(ctx: UiContext, state: BrokersState): HTMLElement {
       el('td', { text: item.symbol }),
       el('td', { text: item.part === 'Others' ? 'Colonna Others' : 'Senza colonna' }),
       el('td', { text: quantity(item.shares) }),
-      el('td', {}, [...ownership(state, item), el('div', {}, [toggle, reset])]),
+      el('td', {}, [...ownership(state, item), ctx.state.platform === 'web' ? null : el('div', {}, [toggle, reset])]),
     ]);
     return draft ? [row, splitEditor(ctx, state, item, draft, index)] : [row];
   });
@@ -494,8 +544,8 @@ export function renderBrokers(root: HTMLElement, ctx: UiContext): void {
     root.append(el('p', { className: 'muted', text: 'Lettura dei broker in corso…' }));
     return;
   }
-  root.append(repoBar(ctx, state));
-  root.append(csvBar(ctx, state));
+  if (ctx.state.platform === 'web') root.append(cloudBar(ctx, state));
+  else root.append(repoBar(ctx, state), csvBar(ctx, state));
   if (ctx.state.csvUpdate) root.append(csvPanel(ctx, state, ctx.state.csvUpdate));
   if (state.preview) root.append(previewPanel(ctx, state.preview));
   if (state.found.length > 0) {

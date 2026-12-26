@@ -1,0 +1,94 @@
+name: Web apps (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Budget_App/vscode-extension/**'
+      - 'Portfolio_Reader/vscode-extension/**'
+      - '.github/workflows/web-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            Budget_App/vscode-extension/package-lock.json
+            Portfolio_Reader/vscode-extension/package-lock.json
+
+      # Budget App. build:web runs check-web-dist.mjs: it fails when dist-web has a .db, .csv, .sqlite, .bak or .env file.
+      - run: npm ci
+        working-directory: Budget_App/vscode-extension
+      - run: npm run typecheck
+        working-directory: Budget_App/vscode-extension
+      - run: npm test
+        working-directory: Budget_App/vscode-extension
+      - run: npm run build:web
+        working-directory: Budget_App/vscode-extension
+
+      # Portfolio Reader. smoke:web includes the build, which permits only a fixed list of files in dist-web.
+      - run: npm ci
+        working-directory: Portfolio_Reader/vscode-extension
+      - run: npm run typecheck
+        working-directory: Portfolio_Reader/vscode-extension
+      - run: npm test
+        working-directory: Portfolio_Reader/vscode-extension
+      - run: npm run smoke:cloud
+        working-directory: Portfolio_Reader/vscode-extension
+      - run: npm run smoke:web
+        working-directory: Portfolio_Reader/vscode-extension
+
+      # The apps are served at /StreamLitPrj/Budget_App/ and /StreamLitPrj/Portfolio_Reader/.
+      - name: Assemble site
+        run: |
+          rm -rf _site
+          mkdir -p _site/Budget_App _site/Portfolio_Reader
+          cp -R Budget_App/vscode-extension/dist-web/. _site/Budget_App/
+          cp -R Portfolio_Reader/vscode-extension/dist-web/. _site/Portfolio_Reader/
+          cat > _site/index.html <<'HTML'
+          <!DOCTYPE html>
+          <html lang="it">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>Web app</title>
+          </head>
+          <body>
+            <h1>Web app</h1>
+            <ul>
+              <li><a href="Budget_App/">Budget App</a></li>
+              <li><a href="Portfolio_Reader/">Portfolio Reader</a></li>
+            </ul>
+          </body>
+          </html>
+          HTML
+          test -f _site/Budget_App/index.html && test -f _site/Portfolio_Reader/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

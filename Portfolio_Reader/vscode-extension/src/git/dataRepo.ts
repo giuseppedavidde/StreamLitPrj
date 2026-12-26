@@ -159,15 +159,33 @@ export class DataRepo {
     });
   }
 
-  /** Commits only Portfolio/: other staged files stay out. */
-  commit(message: string): Promise<string> {
+  /** Commits only Portfolio/ and the `extra` paths: other staged files stay out. */
+  commit(message: string, extra: readonly string[] = []): Promise<string> {
     return serial(async () => {
       const status = await readStatus(this.path);
       if (!status.branch || status.problem?.startsWith('Merge')) throw new Error(status.problem ?? 'Commit non possibile.');
-      if (status.changes.length === 0) return 'Niente da salvare.';
-      await run(this.path!, ['add', '--', 'Portfolio']);
-      await run(this.path!, ['commit', '-m', message, '--', 'Portfolio']);
+      // An `extra` file is outside Portfolio/: only git knows if it changed.
+      const changed = status.changes.length > 0 || (extra.length > 0
+        && (await run(this.path!, ['status', '--porcelain=v1', '--', ...extra])) !== '');
+      if (!changed) return 'Niente da salvare.';
+      // Git rejects a path without files: Portfolio/ goes in only if it has changes.
+      const paths = [...(status.changes.length > 0 ? ['Portfolio'] : []), ...extra];
+      await run(this.path!, ['add', '--', ...paths]);
+      await run(this.path!, ['commit', '-m', message, '--', ...paths]);
       return 'Commit eseguito.';
+    });
+  }
+
+  /** A file of a branch of origin, from the last fetch. Null on each error. */
+  file(ref: string, path: string): Promise<string | null> {
+    return serial(async () => {
+      // Without a folder, git would run in the folder of the process.
+      if (!this.path) return null;
+      try {
+        return await run(this.path, ['show', `refs/remotes/origin/${ref}:${path}`]);
+      } catch {
+        return null;
+      }
     });
   }
 

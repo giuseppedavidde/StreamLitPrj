@@ -10,24 +10,21 @@ import { ibkrFlex } from './brokers/ibkrFlex';
 import {
   BROKER_IDS, type ApiAdapter, type Assignments, type BrokerDeps, type BrokerId, type BrokerSnapshot, type Openings,
 } from './brokers/types';
-import { allocate, evaluateLive, heldShares, quantityDifferences, remainingParts, type LiveMarket } from './core/live';
-import { evaluateOptions, today } from './core/options';
-import type { CsvPart } from './core/portfolio';
+import { AUTO_BRANCH, AUTO_PATH, autoInfo, parseAutoState, type AutoInfo } from './core/autoState';
+import type { LiveMarket } from './core/live';
 import { groupParts, normalizeSplit } from './core/split';
+import { brokersState, HOUR, withoutExcluded } from './core/view';
+import { buildWebState } from './core/webState';
 import { DataRepo, findDataRepo, MISSING_CLONE } from './git/dataRepo';
 import { detect, type Format } from './importers/index';
 import {
   costBasis,
-  load, preview, readSnapshot, removeSnapshot, savePreview, writeSnapshot, type PreviewPlan,
+  load, preview, readSnapshot, removeSnapshot, savePreview, writeSnapshot, writeWebState, type PreviewPlan,
 } from './importers/store';
-import type { BrokerCard, BrokersState, CsvLocation, HostMessage, PortfolioView, WebviewMessage } from './types';
+import type { BrokersState, CsvLocation, HostMessage, PortfolioView, WebviewMessage } from './types';
 
 const ADAPTERS: ApiAdapter[] = [ibkrFlex, bitpanda, etoro];
-const HOUR = 3_600_000;
 const SKIP_AGE = 6 * HOUR;
-const STALE: Record<BrokerId, number> = {
-  ibkr: 96 * HOUR, bitpanda: 24 * HOUR, etoro: 24 * HOUR, traderepublic: 35 * 24 * HOUR, flatex: 35 * 24 * HOUR,
-};
 const SCAN_AGE = 30 * 24 * HOUR;
 
 export interface BrokerHooks {
@@ -35,6 +32,7 @@ export interface BrokerHooks {
   toast: (level: 'info' | 'warn' | 'error' | 'success', message: string) => void;
   /** Evaluates the portfolio again. `reset` drops the old numbers first. */
   reload: (reset?: boolean) => Promise<void>;
+  csvPath: () => string | null;
 }
 
 type Snapshots = Partial<Record<BrokerId, BrokerSnapshot>>;
@@ -165,22 +163,8 @@ export class BrokerService {
         this.importErrors = { traderepublic: (error as Error).message, flatex: (error as Error).message };
       }
     }
-    this.live = this.withoutExcluded(snapshots);
+    this.live = withoutExcluded(snapshots, this.config().get<string[]>('excludedInstruments') ?? []);
     return this.live;
-  }
-
-  /** Positions the user does not want in the portfolio. They stay visible as skipped rows. */
-  private withoutExcluded(snapshots: readonly BrokerSnapshot[]): BrokerSnapshot[] {
-    const excluded = new Set((this.config().get<string[]>('excludedInstruments') ?? []).map((item) => item.trim().toUpperCase()));
-    return snapshots.map((snapshot) => {
-      const out = (symbol: string): boolean => excluded.has(symbol.toUpperCase());
-      const dropped = snapshot.positions.filter((position) => out(position.symbol));
-      return dropped.length === 0 ? snapshot : {
-        ...snapshot,
-        positions: snapshot.positions.filter((position) => !out(position.symbol)),
-        skipped: [...snapshot.skipped, ...dropped.map((position) => ({ label: position.name, reason: 'escluso per tua scelta' }))],
-      };
-    });
   }
 
   setMarket(market: LiveMarket | null): void {
@@ -192,55 +176,35 @@ export class BrokerService {
     const snapshots = this.live;
     const repo = await this.repoPath();
     const git = await new DataRepo(repo).status();
-    const assignments = this.assignments();
-    const market = this.market;
-    const value = (parts: CsvPart[], own: BrokerSnapshot[]): number | null => {
-      if (!market) return null;
-      const rows = [
-        ...evaluateLive(parts, own, market.aliases, market.tickers, market.quotes, market.rates),
-        ...evaluateOptions(own, market.quotes, market.rates, today()).filter((option) => !option.expired),
-      ];
-      const known = rows.filter((row) => row.value !== null);
-      return known.length === 0 && rows.length > 0 ? null : known.reduce((sum, row) => sum + row.value!, 0);
-    };
-    const brokers: BrokerCard[] = [];
+    const configured = new Set<BrokerId>();
     for (const id of BROKER_IDS) {
-      const snapshot = snapshots.find((item) => item.broker === id) ?? null;
-      const configured = GUIDES[id].kind === 'api' ? (await this.credentials(id)) !== null : snapshot !== null;
-      const date = snapshot ? (id === 'bitpanda' || id === 'etoro' ? snapshot.syncedAt : snapshot.asOf) : null;
-      const instrument = (position: BrokerSnapshot['positions'][number]): string => position.isin ?? position.symbol;
-      brokers.push({
-        id,
-        configured,
-        syncing: this.syncing.has(id),
-        stale: date !== null && Date.now() - Date.parse(date) > STALE[id],
-        asOf: snapshot?.asOf ?? null,
-        syncedAt: snapshot?.syncedAt ?? null,
-        error: this.errors.get(id) ?? this.importErrors[id] ?? null,
-        positions: snapshot?.positions.length ?? 0,
-        value: snapshot ? value([], [snapshot]) : null,
-        issues: (snapshot?.positions ?? []).filter((position) => position.issue)
-          .map((position) => ({ instrument: instrument(position), name: position.name, text: position.issue! })),
-        skipped: snapshot?.skipped ?? [],
-      });
+      const found = GUIDES[id].kind === 'api'
+        ? (await this.credentials(id)) !== null : snapshots.some((item) => item.broker === id);
+      if (found) configured.add(id);
     }
+    const auto = await this.autoRefresh(repo);
     if (sequence !== this.publishSequence) return;
-    const data = market ? { ...market, snapshots } : null;
-    const allocations = data ? allocate(data, assignments) : [];
-    const csv = data ? remainingParts(data.parts, allocations, snapshots).filter((part) => part.shares > 0) : [];
-    const state: BrokersState = {
-      view: this.view(),
-      brokers,
-      csvValue: csv.length > 0 ? value(csv, []) : null,
-      assignments,
-      allocations,
-      held: data ? heldShares(data) : {},
-      differences: data ? quantityDifferences(data, allocations) : [],
-      git,
-      found: this.found.map(({ name, format }) => ({ name, format })),
+    const state = brokersState({
+      view: this.view(), snapshots, market: this.market, assignments: this.assignments(),
+      configured, syncing: this.syncing,
+      errors: { ...this.importErrors, ...Object.fromEntries(this.errors) },
+      git, found: this.found.map(({ name, format }) => ({ name, format })),
       preview: this.pending?.preview ?? null,
-    };
+      auto,
+    });
     this.hooks.send({ type: 'brokers', state });
+  }
+
+  /** Only for the display: the PC gets its own live data. */
+  private async autoRefresh(repo: string | null): Promise<AutoInfo | null> {
+    const text = await new DataRepo(repo).file(AUTO_BRANCH, AUTO_PATH);
+    if (text === null) return null;
+    try {
+      return autoInfo(parseAutoState(text));
+    } catch (error) {
+      this.output.appendLine(`[auto] ${(error as Error).message}`);
+      return null;
+    }
   }
 
   // Sync
@@ -464,6 +428,9 @@ export class BrokerService {
       case 'pickDataRepo':
         await this.pickRepo();
         break;
+      case 'publishWeb':
+        await this.publishWeb();
+        break;
     }
   }
 
@@ -575,6 +542,48 @@ export class BrokerService {
     }
     this.hooks.toast('success', await repo.push());
     await this.publish();
+  }
+
+  /** Writes the data of the web app into the repository, then commits and pushes. */
+  private async publishWeb(): Promise<void> {
+    if (this.busy()) throw new Error('Sincronizzazione in corso: riprova quando è finita.');
+    const repo = await this.writableRepo();
+    if (!repo) throw new Error(MISSING_CLONE);
+    const data = new DataRepo(repo);
+    const status = await data.status();
+    if (status.problem) throw new Error(status.problem);
+    const csv = this.hooks.csvPath();
+    const inRepo = csv !== null && existsSync(csv) && realpathSync(csv) === join(realpathSync(repo), 'My_Portfolio.csv');
+    const detail = [
+      'Posizioni, prezzi e impostazioni vanno nel repository privato, senza chiavi.',
+      inRepo
+        ? 'La pubblicazione include My_Portfolio.csv.'
+        : 'La web app usa il My_Portfolio.csv del repository. Il CSV di questo PC è un file diverso.',
+      ...(status.ahead > 0 ? [`Il push include anche ${status.ahead} commit precedenti.`] : []),
+    ].join('\n');
+    const answer = await vscode.window.showWarningMessage(
+      'Pubblicare i dati per la web app?', { modal: true, detail }, 'Pubblica',
+    );
+    if (answer !== 'Pubblica') return;
+    await data.sync();
+    await this.hooks.reload(); // the pull can change the files
+    if (!this.market || this.market.quotes.size === 0) {
+      throw new Error('Prezzi non disponibili: premi Aggiorna dati e riprova.');
+    }
+    try {
+      for (const snapshot of Object.values(this.stored())) writeSnapshot(repo, snapshot, true);
+      const state = buildWebState({
+        now: new Date(), openings: this.openings(), assignments: this.assignments(),
+        excluded: this.config().get<string[]>('excludedInstruments') ?? [], market: this.market,
+        depositCosts: this.depositCosts(),
+      });
+      writeWebState(repo, `${JSON.stringify(state, null, 2)}\n`);
+      await data.commit('Portfolio: pubblica per la web app', inRepo ? ['My_Portfolio.csv'] : []);
+      await data.push();
+      this.hooks.toast('success', 'Dati pubblicati per la web app.');
+    } finally {
+      await this.publish();
+    }
   }
 
   private async pickRepo(): Promise<void> {

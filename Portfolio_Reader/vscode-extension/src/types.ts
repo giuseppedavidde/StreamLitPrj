@@ -1,13 +1,14 @@
 /** Types shared by the extension host and the webview. */
 import type { EvaluatedOption } from './core/options';
 import type { Assignments, BrokerId, BrokerSnapshot, OwnerSplit } from './brokers/types';
+import type { AutoInfo } from './core/autoState';
 import type { CsvUpdate } from './core/csvUpdate';
 import type { HistoryRow } from './core/history';
 import type { Allocation, QuantityDifference } from './core/live';
 import type { EvaluatedRow, TransactionInput } from './core/portfolio';
 import type { RepoStatus } from './git/dataRepo';
 import type { Format } from './importers/index';
-import type { Preview } from './importers/store';
+import type { Preview } from './importers/ledger';
 
 export type ProviderType =
   | 'opencode'
@@ -160,6 +161,7 @@ export interface BrokersState {
   git: RepoStatus;
   found: { name: string; format: Format }[];
   preview: ImportPreview | null;
+  auto: AutoInfo | null;      // last automatic refresh
 }
 /** Is the CSV in the data repository? `commit`: under Portfolio/, so the Commit button includes it. */
 export type CsvLocation = 'commit' | 'repo' | 'local';
@@ -179,6 +181,13 @@ export interface PortfolioState {
 }
 export interface StockRequest { symbol: string; start: string; end: string; maPeriod: number }
 export interface StockResult extends StockRequest { currency: string; rows: HistoryRow[]; adjustedEnd: boolean }
+/** Web app only. */
+export interface CloudState {
+  tokenSet: boolean; busy: boolean; repo: string; error: string | null;
+  publishedAt: string | null; cryptoLive: boolean;
+  auto: AutoInfo | null; pricesAt: string | null;
+}
+export interface UploadedFile { name: string; modified: number; bytes: Uint8Array }
 export type WebviewMessage =
   | { type: 'ready' } | { type: 'refreshAll' } | { type: 'openCsv' }
   | { type: 'transaction'; input: TransactionInput }
@@ -194,7 +203,9 @@ export type WebviewMessage =
   | { type: 'assignPart'; symbol: string; part: 'Others' | 'unassigned'; split: OwnerSplit | null }
   | { type: 'importPick' } | { type: 'importFound'; name: string } | { type: 'importConfirm' } | { type: 'importCancel' }
   | { type: 'csvUpdatePreview' } | { type: 'csvUpdateConfirm' } | { type: 'csvUpdateCancel' }
-  | { type: 'gitFetch' } | { type: 'gitCommit' } | { type: 'gitPush' } | { type: 'pickDataRepo' };
+  | { type: 'gitFetch' } | { type: 'gitCommit' } | { type: 'gitPush' } | { type: 'pickDataRepo' }
+  | { type: 'publishWeb' }
+  | { type: 'setGithubToken'; token: string } | { type: 'clearGithubToken' } | { type: 'importFiles'; files: UploadedFile[] };
 export type HostMessage =
   | { type: 'init'; version: string; ai: AiConfigState; chat: ChatMessage[] }
   | { type: 'portfolio'; state: PortfolioState }
@@ -205,5 +216,6 @@ export type HostMessage =
   | { type: 'aiConfig'; config: AiConfigState }
   | { type: 'chatChunk'; requestId: string; text: string } | { type: 'chatDone'; requestId: string; text: string }
   | { type: 'chatError'; requestId: string; message: string } | { type: 'chatHistory'; messages: ChatMessage[] }
+  | { type: 'cloud'; state: CloudState }
   | { type: 'navigate'; page: Page }
   | { type: 'toast'; level: 'info' | 'warn' | 'error' | 'success'; message: string };

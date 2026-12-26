@@ -28,6 +28,15 @@ const first = trRow({});
 const second = trRow({ transaction_id: 'T2', datetime: '2026-02-03T10:00:00Z' });
 
 describe('store', () => {
+  it('refreshes a snapshot with equal holdings only if it is newer', () => {
+    const snapshot = (syncedAt: string) => ({ broker: 'ibkr' as const, asOf: null, syncedAt, positions: [], skipped: [] });
+    expect(writeSnapshot(root, snapshot('2026-01-02T00:00:00Z'))).toBe(true);
+    expect(writeSnapshot(root, snapshot('2026-01-03T00:00:00Z'))).toBe(false);
+    expect(writeSnapshot(root, snapshot('2026-01-03T00:00:00Z'), true)).toBe(true);
+    expect(writeSnapshot(root, snapshot('2026-01-01T00:00:00Z'), true)).toBe(false);
+    expect(readSnapshot(root, 'ibkr')!.syncedAt).toBe('2026-01-03T00:00:00Z');
+  });
+
   it('writes named files, merges overlapping exports and keeps the download', () => {
     const source = trCsv(first);
     const path = file('a.csv', source);

@@ -19,3 +19,8 @@ dist-preview/**
 **/*.csv
 **/*.vsix
 media/icon.svg
+web/**
+dist-web/**
+dist-web-preview/**
+cloud/**
+dist-cloud/**

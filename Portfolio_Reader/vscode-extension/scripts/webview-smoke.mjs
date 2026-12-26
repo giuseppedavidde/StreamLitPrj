@@ -209,10 +209,19 @@ button('Torna automatico').click();
 expect(posted.filter((message) => message.type === 'assignPart').at(-1).split === null, 'reset not posted');
 send({ type: 'brokers', state: brokers });
 const inBar = (label) => [...query('.repo-bar').querySelectorAll('button')].find((node) => node.textContent === label);
-for (const label of ['Aggiorna', 'Commit', 'Push', 'Scegli cartella']) inBar(label).click();
-for (const name of ['gitFetch', 'gitCommit', 'gitPush', 'pickDataRepo']) {
+for (const label of ['Aggiorna', 'Commit', 'Push', 'Pubblica per il web', 'Scegli cartella']) inBar(label).click();
+for (const name of ['gitFetch', 'gitCommit', 'gitPush', 'publishWeb', 'pickDataRepo']) {
   expect(posted.some((message) => message.type === name), `${name} not posted`);
 }
+expect(!bodyText().includes('Ultimo aggiornamento automatico'), 'automatic time without data');
+send({
+  type: 'brokers',
+  state: { ...brokers, auto: { checkedAt: '2026-01-02T10:00:00.000Z', pricesAt: null, problems: ['<img src=x> prova'] } },
+});
+expect(query('.repo-bar').textContent.includes('Ultimo aggiornamento automatico: 02/01/26'), 'automatic time missing');
+expect(query('.repo-bar').textContent.includes('<img src=x> prova') && !query('.repo-bar img'), 'problems must be text');
+send({ type: 'brokers', state: { ...brokers, auto: null } });
+expect(!bodyText().includes('Ultimo aggiornamento automatico'), 'automatic time must go away');
 button('Apri sito').click();
 button('Saldo iniziale').click();
 expect(posted.some((message) => message.type === 'opening' && message.instrument === 'XX1'), 'opening not posted');

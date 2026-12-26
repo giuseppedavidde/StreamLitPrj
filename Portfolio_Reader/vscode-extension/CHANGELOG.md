@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+- Automatic refresh with a GitHub Action in the private data repository: prices and broker positions at fixed times, with the PC off. Template: `cloud/portfolio-refresh.yml`.
+- The Action writes `auto.json` to the separate branch `portfolio-auto`. It never writes to `main`.
+- `Portfolio/web/state.json` now has `depositCosts`. Press **Pubblica per il web** again after the update.
+- The web app and the Broker page show the time of the last automatic refresh and its problems.
+
+## 0.3.0
+
+- Web app on GitHub Pages: the same dashboard on a phone or a desktop. It reads the private data repository with a GitHub token and can save transactions and broker CSV imports.
+- New button **Pubblica per il web** on the Broker page: publishes prices, settings and broker snapshots, then commits and pushes.
+- New file `Portfolio/web/state.json` in the data repository (no keys).
+
 ## 0.2.11
 
 - New setting `portfolioReader.excludedInstruments` (default `BCI5`, `LAPTOP-EUR`): these broker positions do not count in the portfolio.

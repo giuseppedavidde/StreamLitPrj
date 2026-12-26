@@ -116,7 +116,7 @@ Run `npm run build:web`, then `npm run serve:web`, then open `http://localhost:8
 
 ### Repository setting (manual, one time)
 
-In GitHub, open Settings → Pages and set Source = `GitHub Actions`. After that, each push to `main` that changes `Budget_App/vscode-extension/**` publishes the site. You can also start the workflow `Budget web app (GitHub Pages)` manually. The workflow never publishes `.db` or `.csv` files: `npm run build:web` fails when `dist-web` contains one.
+In GitHub, open Settings → Pages and set Source = `GitHub Actions`. After that, each push to `main` that changes `Budget_App/vscode-extension/**` publishes the site. You can also start the workflow `Web apps (GitHub Pages)` manually. This workflow publishes both apps: Budget App and Portfolio Reader. The workflow never publishes `.db` or `.csv` files: `npm run build:web` fails when `dist-web` contains one.
 
 ## AI providers
 

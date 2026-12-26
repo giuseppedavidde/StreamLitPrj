@@ -46,9 +46,37 @@ export function grid(children: HTMLElement[], columns = 4): HTMLElement {
 }
 
 export function openCsvButton(ctx: UiContext): HTMLElement {
+  if (ctx.state.platform === 'web') {
+    // With a file, the error above tells the problem.
+    return ctx.state.portfolio.filePath
+      ? el('span') : el('p', { className: 'muted', text: 'My_Portfolio.csv non trovato nel repository dati.' });
+  }
   const button = el('button', { className: 'btn primary', text: '📂 Apri CSV', attrs: { type: 'button' } });
   button.addEventListener('click', () => ctx.post({ type: 'openCsv' }));
   return button;
+}
+
+const PUBLISH_HINT = 'nell\'estensione VS Code premi "Pubblica per il web" nella pagina Broker.';
+const OLD_DATA = 3 * 24 * 3_600_000;
+
+/** Web app: where the prices come from, and the age of the data. */
+function priceSources(ctx: UiContext): { text: string; warnings: string[] } {
+  const pricesAt = ctx.state.cloud?.pricesAt ?? null;
+  const auto = ctx.state.cloud?.auto ?? null;
+  const crypto = ctx.state.cloud?.cryptoLive ? 'Crypto: prezzi di adesso.' : 'Crypto: prezzi dell\'ultima pubblicazione.';
+  const warnings: string[] = [];
+  let text = crypto;
+  if (!pricesAt) warnings.push(`Prezzi non pubblicati: ${PUBLISH_HINT}`);
+  else {
+    const when = new Date(pricesAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
+    text = `Azioni ed ETF: prezzi scaricati il ${when}. ${crypto}`;
+    if (Date.now() - Date.parse(pricesAt) > OLD_DATA) warnings.push(`La pubblicazione ha più di 3 giorni: ${PUBLISH_HINT}`);
+  }
+  if (auto && Date.now() - Date.parse(auto.checkedAt) > OLD_DATA) {
+    const since = new Date(auto.checkedAt).toLocaleDateString('it-IT');
+    warnings.push(`L'aggiornamento automatico è fermo dal ${since}: controlla la pagina Actions di Data_for_Analysis.`);
+  }
+  return { text, warnings };
 }
 
 /** Read-only table. `tone` gives a class to a cell. */
@@ -77,7 +105,10 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
     ctx.toast('info', 'Aggiornamento richiesto.');
   });
   const { analysis } = portfolio;
-  const updated = analysis ? `Prezzi aggiornati alle ${new Date(analysis.updatedAt).toLocaleTimeString('it-IT')}` : '';
+  const web = ctx.state.platform === 'web';
+  const sources = web ? priceSources(ctx) : null;
+  const updated = !analysis ? ''
+    : sources?.text ?? `Prezzi aggiornati alle ${new Date(analysis.updatedAt).toLocaleTimeString('it-IT')}`;
   root.append(
     el('div', { className: 'page-head' }, [
       el('div', {}, [
@@ -87,6 +118,8 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
       el('div', { className: 'page-actions' }, [viewSelector(ctx), refresh]),
     ]),
   );
+
+  for (const text of sources?.warnings ?? []) root.append(el('div', { className: 'alert warn', text }));
 
   const live = ctx.state.brokers?.view === 'live' ? ctx.state.brokers : null;
   if (live) root.append(...liveWarnings(live));
@@ -99,7 +132,9 @@ export function renderDashboard(root: HTMLElement, ctx: UiContext): void {
     if (portfolio.loading) {
       root.append(card('⏳ Prezzi in caricamento', 'Recupero delle quotazioni in corso…').section);
     } else if (!portfolio.filePath) {
-      const empty = card('📄 Nessun file CSV', 'Apri il CSV del portafoglio (separatore ;) oppure collega un broker nella pagina Broker.');
+      const empty = card('📄 Nessun file CSV', web
+        ? 'Nel repository dati non ci sono ancora titoli.'
+        : 'Apri il CSV del portafoglio (separatore ;) oppure collega un broker nella pagina Broker.');
       empty.body.append(openCsvButton(ctx));
       root.append(empty.section);
     }

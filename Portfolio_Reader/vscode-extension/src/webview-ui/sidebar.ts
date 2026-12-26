@@ -1,5 +1,5 @@
 import { PROVIDER_LABELS, PROVIDER_MODELS, PROVIDER_TYPES, type ProviderType } from '../types';
-import { el, fmtNum, clear } from './dom';
+import { confirmThen, el, fmtNum, clear } from './dom';
 import type { Page, UiContext } from './context';
 
 const NAV: Array<{ page: Page; label: string }> = [
@@ -21,9 +21,51 @@ function passwordInput(placeholder: string): HTMLInputElement {
   }) as HTMLInputElement;
 }
 
+// Mobile layout of the web app: the sections stay hidden until the user opens them.
+let mobileExpanded = false;
+
+function refreshButton(ctx: UiContext): HTMLButtonElement {
+  const refresh = el('button', { className: 'link', text: 'Aggiorna', attrs: { type: 'button' } });
+  refresh.addEventListener('click', () => ctx.post({ type: 'refreshAll' }));
+  return refresh;
+}
+
+/** Web app: data source and token, instead of the CSV file and the AI settings. */
+function cloudSections(root: HTMLElement, ctx: UiContext): void {
+  const toggle = el('button', { className: 'btn small sidebar-toggle', text: '⚙️ Impostazioni', attrs: { type: 'button' } });
+  toggle.addEventListener('click', () => {
+    mobileExpanded = !mobileExpanded;
+    root.classList.toggle('expanded', mobileExpanded);
+  });
+  root.append(toggle);
+  const { cloud } = ctx.state;
+  if (cloud?.tokenSet) {
+    const remove = el('button', { className: 'btn small ghost', text: 'Rimuovi token', attrs: { type: 'button' } });
+    remove.addEventListener('click', () => confirmThen(remove, () => ctx.post({ type: 'clearGithubToken' })));
+    const published = cloud.publishedAt ? new Date(cloud.publishedAt).toLocaleString('it-IT') : 'mai';
+    const auto = cloud.auto
+      ? new Date(cloud.auto.checkedAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : 'non attivo';
+    root.append(el('details', { className: 'expander sidebar-expander sidebar-section', attrs: { open: 'true' } }, [
+      el('summary', { text: '☁️ Dati su GitHub' }),
+      el('div', { className: 'expander-body' }, [
+        el('div', { className: 'kv' }, [el('span', { text: 'Repository' }), el('code', { text: cloud.repo })]),
+        el('div', { className: 'kv' }, [el('span', { text: 'Pubblicati' }), el('span', { text: published })]),
+        el('p', { className: 'muted', text: `Aggiornamento automatico: ${auto}` }),
+        cloud.error ? el('div', { className: 'alert error', text: cloud.error }) : null,
+        cloud.busy ? el('p', { className: 'muted', text: 'Lettura in corso…' }) : null,
+        refreshButton(ctx),
+        remove,
+      ]),
+    ]));
+  }
+  root.append(el('div', { className: 'sidebar-footer sidebar-section' }, [el('span', { text: 'Il token resta in questo browser.' })]));
+}
+
 export function renderSidebar(root: HTMLElement, ctx: UiContext): void {
   clear(root);
   const { state } = ctx;
+  const web = state.platform === 'web';
+  if (web) root.classList.toggle('expanded', mobileExpanded);
 
   root.append(
     el('div', { className: 'brand' }, [
@@ -36,7 +78,7 @@ export function renderSidebar(root: HTMLElement, ctx: UiContext): void {
   );
 
   const nav = el('nav', { className: 'nav' });
-  for (const item of NAV) {
+  for (const item of NAV.filter((entry) => !web || (entry.page !== 'stock' && entry.page !== 'chat'))) {
     const button = el('button', {
       className: `nav-item ${state.page === item.page ? 'active' : ''}`,
       text: item.label,
@@ -50,6 +92,11 @@ export function renderSidebar(root: HTMLElement, ctx: UiContext): void {
     nav.append(button);
   }
   root.append(nav);
+
+  if (web) {
+    cloudSections(root, ctx);
+    return;
+  }
 
   const open = el('button', { className: 'btn small', text: '📂 Apri CSV', attrs: { type: 'button' } });
   open.addEventListener('click', () => ctx.post({ type: 'openCsv' }));
@@ -188,7 +235,5 @@ export function renderSidebar(root: HTMLElement, ctx: UiContext): void {
   aiDetails.append(aiBody);
   root.append(aiDetails);
 
-  const refresh = el('button', { className: 'link', text: 'Aggiorna', attrs: { type: 'button' } });
-  refresh.addEventListener('click', () => ctx.post({ type: 'refreshAll' }));
-  root.append(el('div', { className: 'sidebar-footer' }, [el('span', { text: 'Dati locali, nessuna CDN.' }), refresh]));
+  root.append(el('div', { className: 'sidebar-footer' }, [el('span', { text: 'Dati locali, nessuna CDN.' }), refreshButton(ctx)]));
 }

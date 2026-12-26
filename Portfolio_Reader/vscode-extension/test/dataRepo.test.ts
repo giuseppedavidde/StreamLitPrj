@@ -71,6 +71,18 @@ describe('DataRepo', () => {
     expect(await repo.status()).toMatchObject({ ahead: 0 });
   });
 
+  it('commits an extra root file and no other one', async () => {
+    writeFileSync(join(one, 'other'), 'private');
+    writeFileSync(join(one, 'My_Portfolio.csv'), 'a');
+    write(one, 'Portfolio/a.csv', 'a');
+    const repo = new DataRepo(one);
+    expect(await repo.commit('m', ['My_Portfolio.csv'])).toBe('Commit eseguito.');
+    expect(git(one, 'show', '--name-only', '--format=', 'HEAD').trim()).toBe('My_Portfolio.csv\nPortfolio/a.csv');
+    writeFileSync(join(one, 'My_Portfolio.csv'), 'b');
+    expect(await repo.commit('m', ['My_Portfolio.csv'])).toBe('Commit eseguito.');
+    expect(await repo.commit('m', ['My_Portfolio.csv'])).toBe('Niente da salvare.');
+  });
+
   it('fast-forwards', async () => {
     await publish(one, 'Portfolio/a.csv', 'a');
     const repo = new DataRepo(two);
@@ -104,6 +116,25 @@ describe('DataRepo', () => {
     await repo.commit('m');
     writeFileSync(join(remote, 'hooks', 'pre-receive'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
     await expect(repo.push()).rejects.toThrow('Push rifiutato');
+  });
+
+  it('reads a file of a branch and ignores a forced push of that branch', async () => {
+    const force = (text: string): void => {
+      writeFileSync(join(one, 'auto.json'), text);
+      git(one, 'add', 'auto.json');
+      const commit = git(one, 'commit-tree', git(one, 'write-tree').trim(), '-m', 'auto').trim();
+      git(one, 'push', '--force', 'origin', `${commit}:refs/heads/portfolio-auto`);
+      git(one, 'rm', '--cached', '-q', 'auto.json');
+    };
+    const repo = new DataRepo(two);
+    for (const text of ['first', 'second']) {
+      force(text);
+      await repo.sync();
+      expect(await repo.file('portfolio-auto', 'auto.json')).toBe(text);
+      expect(await repo.status()).toMatchObject({ ahead: 0, behind: 0, problem: null });
+    }
+    expect(await repo.file('missing', 'auto.json')).toBeNull();
+    expect(await new DataRepo(null).file('portfolio-auto', 'auto.json')).toBeNull();
   });
 
   it('reports a missing clone, a plain folder and a detached HEAD', async () => {
