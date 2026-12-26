@@ -1,8 +1,8 @@
 {
   "name": "portfolio-reader",
   "displayName": "Portfolio Reader",
-  "description": "Portfolio dashboard, transactions, stock analysis and AI assistant for a CSV portfolio.",
-  "version": "0.1.0",
+  "description": "Live portfolio across brokers, CSV backup, dashboard, stock analysis and AI assistant.",
+  "version": "0.2.11",
   "publisher": "local",
   "license": "MIT",
   "private": true,
@@ -27,7 +27,10 @@
     "onView:portfolioReader.dashboardView",
     "onCommand:portfolioReader.openDashboard",
     "onCommand:portfolioReader.addTransaction",
-    "onCommand:portfolioReader.openChat"
+    "onCommand:portfolioReader.openChat",
+    "onCommand:portfolioReader.syncBrokers",
+    "onCommand:portfolioReader.importBrokerCsv",
+    "onCommand:portfolioReader.bitpandaTypes"
   ],
   "contributes": {
     "commands": [
@@ -48,6 +51,24 @@
         "title": "Open AI Assistant",
         "category": "Portfolio",
         "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "portfolioReader.syncBrokers",
+        "title": "Sync Brokers",
+        "category": "Portfolio",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "portfolioReader.importBrokerCsv",
+        "title": "Import Broker CSV",
+        "category": "Portfolio",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "portfolioReader.bitpandaTypes",
+        "title": "Show Bitpanda Operation Types",
+        "category": "Portfolio",
+        "icon": "$(list-unordered)"
       }
     ],
     "menus": {
@@ -72,6 +93,15 @@
         },
         {
           "command": "portfolioReader.openChat"
+        },
+        {
+          "command": "portfolioReader.syncBrokers"
+        },
+        {
+          "command": "portfolioReader.importBrokerCsv"
+        },
+        {
+          "command": "portfolioReader.bitpandaTypes"
         }
       ]
     },
@@ -109,6 +139,42 @@
           "default": "claude",
           "scope": "machine-overridable",
           "description": "Path of the Claude Code CLI used by the claudecode provider (Claude subscription, no API key)."
+        },
+        "portfolioReader.excludedInstruments": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["BCI5", "LAPTOP-EUR"],
+          "description": "Broker instruments (symbol as in the dashboard) that do not count in the portfolio."
+        },
+        "portfolioReader.dataRepoPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path of the Data_for_Analysis clone. Empty means a sibling folder of the workspace, of the portfolio CSV or of their parents."
+        },
+        "portfolioReader.downloadsPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Folder where the browser saves the broker exports. Empty means ~/Downloads, else ~/Scaricati."
+        },
+        "portfolioReader.instrumentAliases": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "CSV symbol to ISIN, to merge a CSV row with a broker position."
+        },
+        "portfolioReader.brokerUrls": {
+          "type": "object",
+          "default": {},
+          "scope": "machine",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^https://"
+          },
+          "description": "Replaces the URL of a broker guide, by broker ID (ibkr, bitpanda, etoro, traderepublic, flatex). https only."
         }
       }
     },
@@ -141,7 +207,7 @@
     "smoke:webview": "npm run build && node scripts/webview-smoke.mjs",
     "smoke:host": "npm run build && node scripts/host-smoke.mjs",
     "preview": "npm run build && node scripts/preview.mjs",
-    "package": "vsce package --no-dependencies --allow-missing-repository --out ../portfolio-reader-0.1.0.vsix"
+    "package": "vsce package --no-dependencies --allow-missing-repository --out ../portfolio-reader-0.2.11.vsix"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

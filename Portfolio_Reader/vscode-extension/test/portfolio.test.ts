@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { parseCsv, serializeCsv, type CsvTable } from '../src/core/csv';
 import {
   applyTransaction,
+  csvParts,
   evaluatePortfolio,
   portfolioSymbols,
   validateTransaction,
   type TransactionInput,
 } from '../src/core/portfolio';
-import { CSV } from './fixture';
+import { CSV, HEADER } from './fixture';
 
 const source = (): CsvTable => parseCsv(CSV);
 const input = (over: Partial<TransactionInput>): TransactionInput => ({
@@ -96,6 +97,14 @@ describe('applyTransaction', () => {
     expect(validateTransaction(input({ price: -1 }))).toContain('negativo');
     expect(validateTransaction(input({ date: '2/1/2026' }))).toBe('Data non valida.');
   });
+
+  it('reduces the IBKR part after a sale from Others', () => {
+    const table = parseCsv(`${HEADER};IBKR Shares;IBKR Invested (USD);IBKR Invested (EUR)
+AAA;Alpha Corp;10;110;;1100;;;;;Stock;;;;;;;1100;10;110;4;500;
+`);
+    const next = applyTransaction(table, input({ broker: 'Others', side: 'Sell', shares: 8 }));
+    expect(csvParts(next).find((part) => part.part === 'IBKR')).toMatchObject({ shares: 2, investedUsd: 220 });
+  });
 });
 
 describe('evaluatePortfolio', () => {
@@ -133,5 +142,29 @@ describe('evaluatePortfolio', () => {
     expect(rows.map((row) => row.symbol)).toEqual(['AAA', 'BBB.MI', 'DDD']);
     expect(rows[2]).toMatchObject({ shares: 0, value: 0, invested: 0, gain: 0, gainPct: 0 });
     expect(portfolioSymbols(parseCsv(text))).not.toContain('USDEUR=X');
+  });
+});
+
+describe('csvParts', () => {
+  it('splits a row by broker and does not change the table', () => {
+    const table = source();
+    expect(csvParts(table)).toEqual([
+      { symbol: 'AAA', category: 'Stock', part: 'unassigned', shares: 10, investedUsd: 1000, investedEur: 0 },
+      { symbol: 'BBB.MI', category: 'ETF', part: 'Trade Republic', shares: 10, investedUsd: 0, investedEur: 1000 },
+      { symbol: 'BBB.MI', category: 'ETF', part: 'Flatex', shares: 20, investedUsd: 0, investedEur: 2050 },
+    ]);
+    expect(serializeCsv(table)).toBe(CSV);
+  });
+
+  it('uses the proportion of the shares if the currency is ambiguous', () => {
+    const table = parseCsv('Symbol;Category;Shares;Share cost (USD);Invested (USD);Share cost (EUR);Invested (EUR);TR Investment;TR Shares\nZ;Stock;4;10;20;10;20;;1\n');
+    const parts = csvParts(table);
+    expect(parts[0]).toMatchObject({ part: 'Trade Republic', investedUsd: 5, investedEur: 5 });
+    expect(parts[1]).toMatchObject({ part: 'unassigned', shares: 3, investedUsd: 15, investedEur: 15 });
+  });
+
+  it('reads a comma file', () => {
+    expect(parseCsv('a,b\n"1,5",2\n', ',').rows).toEqual([['1,5', '2']]);
+    expect(serializeCsv(parseCsv('a,b\n"1,5",2\n', ','), ',')).toBe('a,b\n"1,5",2\n');
   });
 });

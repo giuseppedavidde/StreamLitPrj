@@ -7,9 +7,10 @@ import { renderDashboard } from './dashboard';
 import { renderOperations, settleTransaction } from './operations';
 import { renderStock } from './stock';
 import { themeKind } from './theme';
+import { renderBrokers } from './brokers';
 import { renderChat, updateChatStreaming } from './chat';
 
-const PAGES: Page[] = ['dashboard', 'operations', 'stock', 'chat'];
+const PAGES: Page[] = ['dashboard', 'operations', 'stock', 'chat', 'brokers'];
 
 export function startUi(transport: UiTransport): void {
   const persisted = transport.getState() ?? {};
@@ -21,6 +22,8 @@ export function startUi(transport: UiTransport): void {
     page: persisted.page && PAGES.includes(persisted.page) ? persisted.page : 'dashboard',
     version: '0.1.0',
     portfolio: { filePath: null, error: null, columns: [], rows: [], tickers: [], loading: true, analysis: null },
+    brokers: null,
+    csvUpdate: null,
     stock: null,
     stockError: null,
     stockLoading: false,
@@ -63,6 +66,9 @@ export function startUi(transport: UiTransport): void {
         break;
       case 'chat':
         renderChat(main, ctx);
+        break;
+      case 'brokers':
+        renderBrokers(main, ctx);
         break;
       case 'dashboard':
       default:
@@ -116,6 +122,14 @@ export function startUi(transport: UiTransport): void {
         if (state.page === 'dashboard' || (state.page === 'operations' && changed)) renderMain();
         break;
       }
+      case 'brokers':
+        state.brokers = message.state;
+        if (state.page === 'dashboard' || state.page === 'brokers') renderMain();
+        break;
+      case 'csvUpdate':
+        state.csvUpdate = message.preview;
+        if (state.page === 'brokers') renderMain();
+        break;
       case 'transactionResult':
         settleTransaction(message.ok);
         toast(message.ok ? 'success' : 'error', message.message);

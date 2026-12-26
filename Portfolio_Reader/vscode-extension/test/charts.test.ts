@@ -31,6 +31,12 @@ describe('charts', () => {
     });
   });
 
+  it('leaves a negative value out of the treemap', () => {
+    const traces = stubPlotly();
+    treemapChart(element, summarize([row('A', 'ETF', 110, 10), row('SHORT', 'Stock', -50, -5)]));
+    expect(traces()[0]).toMatchObject({ ids: ['root', 'c:ETF', 's:A'] });
+  });
+
   it('sorts the gain bars and colors them by sign', () => {
     const traces = stubPlotly();
     gainChart(element, [row('A', 'ETF', 110, 10), row('B', 'ETF', 50, -5)]);

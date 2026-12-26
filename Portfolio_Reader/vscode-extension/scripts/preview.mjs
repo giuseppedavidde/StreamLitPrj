@@ -86,6 +86,24 @@ function stub() {
     };
   });
   const columns = ['Symbol', 'Category', 'Shares', 'Invested (EUR)'];
+  // Synthetic options: underlying, right, strike, contracts, days to expiry, premium USD, price USD.
+  const options = [
+    ['ALFA', 'P', 200, 1, -12, 3.1, 0.4],
+    ['CHARLIE', 'C', 320, -2, 5, 4.2, 6.8],
+    ['ALFA', 'C', 250, 2, 40, 5.5, 8.15],
+    ['BRAVO', 'P', 7.5, -5, 40, 0.62, 0.21],
+    ['DELTA', 'C', 60, 1, 210, 2.3, 1.85],
+  ].map(([underlying, right, strike, contracts, days, premium, price]) => {
+    const expiry = new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+    const invested = contracts * 100 * premium * usd;
+    const value = contracts * 100 * price * usd;
+    return {
+      symbol: `${underlying}-${expiry}-${right}`, label: `${underlying} ${right === 'C' ? 'Call' : 'Put'} ${strike} ${expiry}`,
+      broker: 'ibkr', underlying, right, strike, expiry, multiplier: 100, contracts, currency: 'USD', daysToExpiry: days,
+      expired: days < 0, price, priceDate: '2026-03-09', priceSource: days === 40 ? 'yahoo' : 'broker', invested, value,
+      gain: value - invested, gainPct: ((value - invested) / Math.abs(invested)) * 100,
+    };
+  });
   const portfolio = {
     filePath: '/synthetic/My_Portfolio.csv',
     error: null,
@@ -93,7 +111,52 @@ function stub() {
     rows: positions.map(([symbol, category, shares, invested]) => [symbol, category, String(shares), String(invested)]),
     tickers: positions.map(([symbol]) => symbol).sort(),
     loading: false,
-    analysis: { rows, usdRateMissing: false, updatedAt: new Date().toISOString() },
+    analysis: { rows, options, usdRateMissing: false, updatedAt: new Date().toISOString() },
+  };
+
+  // Synthetic broker state: current, stale, not configured and CSV only.
+  const card = (id, over = {}) => ({
+    id, configured: false, syncing: false, stale: false, asOf: null, syncedAt: null, error: null, positions: 0, value: null,
+    issues: [], skipped: [], ...over,
+  });
+  const synced = (value, positions, over = {}) =>
+    ({ configured: true, asOf: '2026-03-09', syncedAt: '2026-03-10T08:30:00Z', positions, value, ...over });
+  const brokers = {
+    view: 'live',
+    brokers: [
+      card('ibkr', synced(18400, 6)),
+      card('bitpanda', synced(5200, 2, { stale: true, asOf: '2026-03-01' })),
+      card('etoro'),
+      card('traderepublic', synced(9100, 4, {
+        issues: [{ instrument: 'XX0000000001', name: 'Alfa', text: 'Storico incompleto' }],
+      })),
+      card('flatex', synced(3900, 2)),
+    ],
+    csvValue: 2400,
+    assignments: { CHARLIE: { unassigned: { manual: 2 } } },
+    allocations: [
+      { symbol: 'ALFA', part: 'Others', shares: 15, manual: [], auto: [['ibkr', 10]], free: 5, excess: 0, rest: 5 },
+      { symbol: 'CHARLIE', part: 'unassigned', shares: 8, manual: [['manual', 2]], auto: [['ibkr', 4], ['traderepublic', 2]], free: 0, excess: 0, rest: 2 },
+      { symbol: 'COIN-A', part: 'unassigned', shares: 0.08, manual: [], auto: [['bitpanda', 0.08]], free: 0, excess: 0, rest: 0 },
+      { symbol: 'DELTA.PA', part: 'Others', shares: 40, manual: [], auto: [], free: 40, excess: 0, rest: 40 },
+    ],
+    held: { ALFA: { ibkr: 10 }, CHARLIE: { ibkr: 4, traderepublic: 3 }, 'COIN-A': { bitpanda: 0.08 }, 'DELTA.PA': {} },
+    differences: [{ broker: 'flatex', symbol: 'BRAVO.MI', csv: 300, imported: 280 }],
+    git: { path: '/synthetic/Data_for_Analysis', problem: null, branch: 'main', ahead: 1, behind: 0, changes: ['Portfolio/flatex/x.csv'], otherChanges: 0 },
+    found: [{ name: 'export.csv', format: 'flatex/transactions' }],
+    preview: null,
+  };
+
+  const csvUpdate = {
+    path: '/synthetic/My_Portfolio.csv', location: 'local', costBefore: 34600, costAfter: 36850,
+    changes: [
+      { symbol: 'ALFA', kind: 'changed', before: 15, after: 15, costBefore: 2600, costAfter: 2710, brokers: [['ibkr', 10]], rest: 5, note: null },
+      { symbol: 'COIN-A', kind: 'changed', before: 0.08, after: 0.080002, costBefore: 2500, costAfter: 2540, brokers: [['bitpanda', 0.080002]], rest: 0, note: null },
+      { symbol: 'ECHO.DE', kind: 'new', before: 0, after: 12, costBefore: 0, costAfter: 2100, brokers: [['traderepublic', 12]], rest: 0, note: null },
+      { symbol: 'FOXTROT', kind: 'sold', before: 4, after: 0, costBefore: 380, costAfter: 0, brokers: [], rest: 0, note: null },
+    ],
+    kept: [{ symbol: 'GOLF', reason: 'IBKR non dà il costo' }],
+    excluded: [{ symbol: 'CHARLIE270115C00320000', reason: 'opzione' }],
   };
 
   const stockResult = (request) => {
@@ -124,6 +187,8 @@ function stub() {
       if (message.type === 'ready') {
         send({ type: 'init', version: 'preview', ai, chat: [] });
         send({ type: 'portfolio', state: portfolio });
+        send({ type: 'brokers', state: brokers });
+        send({ type: 'csvUpdate', preview: csvUpdate });
         if (params.get('page') === 'stock') {
           send({ type: 'stockResult', result: stockResult({ symbol: 'AAPL', start: '', end: '', maPeriod: 200 }) });
         }

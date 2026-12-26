@@ -1,20 +1,28 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import { ClaudeCodeCliAgent } from './ai/claudecode';
 import type { StreamingLlmClient } from './ai/client';
 import { OpenCodeCliAgent } from './ai/opencode';
 import { AiProvider, envKeyFor, listProviderModels } from './ai/provider';
+import { BrokerService } from './brokerService';
+import type { BrokerSnapshot } from './brokers/types';
+import type { CsvTable } from './core/csv';
+import { planCsvUpdate, type CsvUpdate } from './core/csvUpdate';
 import { buildHistory } from './core/history';
+import { allocate, evaluateLive, remainingParts, yahooSymbol } from './core/live';
+import { evaluateOptions, optionQuoteSymbol, today } from './core/options';
 import {
   applyTransaction,
+  csvParts,
   evaluatePortfolio,
   portfolioSymbols,
   symbolColumn,
   validateTransaction,
   type TransactionInput,
 } from './core/portfolio';
-import { analysisCsv } from './core/summary';
-import { findPortfolio, readPortfolio, savePortfolio } from './csvFile';
+import { analysisCsv, optionsCsv } from './core/summary';
+import { backupPortfolio, findPortfolio, readPortfolio, savePortfolio } from './csvFile';
 import { DotEnv } from './env';
 import { YahooClient } from './market/yahoo';
 import {
@@ -31,6 +39,7 @@ import {
 } from './types';
 
 const LLM_TIMEOUT_MS = 300_000;
+const ISIN = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 
 export class PortfolioService {
   private post: ((message: HostMessage) => void) | null = null;
@@ -42,6 +51,8 @@ export class PortfolioService {
   private readonly dynamicModelsAt: Partial<Record<ProviderType, number>> = {};
   private chatMessages: ChatMessage[] = [];
   private chatBusy = false;
+  private pendingCsv: { path: string; source: string; signature: string; update: CsvUpdate } | null = null;
+  readonly brokers: BrokerService;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -51,6 +62,14 @@ export class PortfolioService {
     const roots = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
     roots.push(context.extensionUri.fsPath);
     this.dotenv = new DotEnv(roots);
+    this.brokers = new BrokerService(context, output, {
+      send: (message) => this.send(message),
+      toast: (level, message) => this.toast(level, message),
+      reload: async (reset) => {
+        if (reset) this.state = { ...this.state, analysis: null };
+        await this.reload(false);
+      },
+    });
   }
 
   attach(post: (message: HostMessage) => void): void {
@@ -70,6 +89,7 @@ export class PortfolioService {
     try {
       switch (message.type) {
         case 'ready':
+          this.pendingCsv = null;
           this.send({
             type: 'init',
             version: String(this.context.extension.packageJSON.version ?? '0.1.0'),
@@ -77,10 +97,13 @@ export class PortfolioService {
             chat: this.chatMessages,
           });
           await this.reload(false);
+          // Not awaited: the panel waits for this handler before it navigates.
+          void this.brokers.startup();
           break;
         case 'refreshAll':
           this.dynamicModelsAt[this.aiConfig().provider] = 0;
           await this.reload(true);
+          void this.brokers.syncBrokers(true);
           await this.sendAiConfig(true);
           break;
         case 'openCsv':
@@ -118,6 +141,18 @@ export class PortfolioService {
           this.chatMessages = [];
           this.send({ type: 'chatHistory', messages: [] });
           break;
+        case 'csvUpdatePreview':
+          await this.previewCsvUpdate();
+          break;
+        case 'csvUpdateConfirm':
+          await this.confirmCsvUpdate();
+          break;
+        case 'csvUpdateCancel':
+          this.cancelCsvUpdate();
+          break;
+        default:
+          await this.brokers.handleMessage(message);
+          break;
       }
     } catch (error) {
       this.toast('error', (error as Error).message);
@@ -129,43 +164,85 @@ export class PortfolioService {
   async reload(clearCache: boolean): Promise<void> {
     const sequence = ++this.sequence;
     if (clearCache) this.yahoo.clear();
+    const live = this.brokers.view() === 'live';
+    // Loaded in both views: the broker page shows values and differences also with the CSV view.
+    const snapshots = await this.brokers.liveData();
+    if (sequence !== this.sequence) return;
     const configured = this.config().get<string>('csvPath')?.trim() ?? '';
     const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
     const path = findPortfolio(configured, folders);
-    if (!path) {
+    if (!path && !(live && snapshots.length > 0)) {
+      this.brokers.setMarket(null);
       this.publish(emptyState(null));
+      await this.brokers.publish();
       return;
     }
     let next: PortfolioState = emptyState(path);
     try {
-      const table = readPortfolio(path);
+      const table: CsvTable = path ? readPortfolio(path) : { columns: ['Symbol', 'Category'], rows: [], eol: '\n', bom: false };
       const index = symbolColumn(table);
       next = {
         ...next,
-        columns: table.columns,
+        columns: path ? table.columns : [],
         rows: table.rows,
         tickers: [...new Set(table.rows.map((row) => row[index] ?? '').filter((symbol) => symbol.trim()))].sort(),
         loading: true,
         analysis: this.state.filePath === path ? this.state.analysis : null,
       };
       this.publish(next);
-      const { quotes, rates } = await this.yahoo.market(portfolioSymbols(table), (line) => this.output.appendLine(line));
+      const market = await this.evaluate(table, snapshots);
       if (sequence !== this.sequence) return;
+      const rows = live
+        ? evaluateLive(
+          remainingParts(market.parts, allocate(market, this.brokers.assignments()), snapshots),
+          snapshots, market.aliases, market.tickers,
+          market.quotes, market.rates,
+        )
+        : evaluatePortfolio(table, market.quotes, market.rates);
+      const options = live ? evaluateOptions(snapshots, market.quotes, market.rates, today()) : [];
+      this.brokers.setMarket(market);
       this.publish({
         ...next,
         loading: false,
-        analysis: {
-          rows: evaluatePortfolio(table, quotes, rates),
-          usdRateMissing: !('USD' in rates),
-          updatedAt: new Date().toISOString(),
-        },
+        analysis: { rows, options, usdRateMissing: !('USD' in market.rates), updatedAt: new Date().toISOString() },
       });
     } catch (error) {
       if (sequence !== this.sequence) return;
       const message = (error as Error).message;
       this.output.appendLine(`[csv] ${message}`);
+      this.brokers.setMarket(null);
       this.publish({ ...next, error: message, loading: false, analysis: null });
     }
+    await this.brokers.publish();
+  }
+
+  /** Quotes, rates and ISIN tickers for the CSV symbols and the broker positions. */
+  private async evaluate(table: CsvTable, snapshots: BrokerSnapshot[]) {
+    for (const name of ['Symbol', 'Category']) {
+      if (!table.columns.includes(name)) throw new Error(`Colonna '${name}' mancante nel portafoglio.`);
+    }
+    const positions = snapshots.flatMap((snapshot) => snapshot.positions);
+    const isins = new Set([...positions.flatMap((position) => [position.isin, position.symbol]), ...portfolioSymbols(table)]
+      .filter((value): value is string => value !== null && ISIN.test(value)));
+    const tickers = new Map<string, string>();
+    await Promise.all([...isins].map(async (isin) => {
+      const ticker = await this.yahoo.ticker(isin);
+      if (ticker) tickers.set(isin, ticker);
+    }));
+    const aliases = this.config().get<Record<string, string>>('instrumentAliases') ?? {};
+    // An alias gives the ticker when Yahoo does not know the ISIN: the broker position keeps a price.
+    for (const [symbol, isin] of Object.entries(aliases)) {
+      if (ISIN.test(isin) && !ISIN.test(symbol) && !tickers.has(isin)) tickers.set(isin, symbol);
+    }
+    const { quotes, rates } = await this.yahoo.market(
+      [...portfolioSymbols(table), ...positions.flatMap((position) => {
+        const symbol = position.option ? optionQuoteSymbol(position, today()) : yahooSymbol(position, tickers);
+        return symbol ? [symbol] : [];
+      })],
+      (line) => this.output.appendLine(line),
+      positions.flatMap((position) => [position.currency, ...(position.price ? [position.price.currency] : [])]),
+    );
+    return { parts: csvParts(table), snapshots, aliases, tickers, quotes, rates };
   }
 
   private async openCsv(): Promise<void> {
@@ -194,6 +271,66 @@ export class PortfolioService {
       return;
     }
     this.send({ type: 'transactionResult', ok: true, message: `Aggiornato ${input.symbol} (${input.currency})` });
+    await this.reload(false);
+  }
+
+  // Update of the global CSV from the live portfolio
+
+  private csvPath(): string | null {
+    const configured = this.config().get<string>('csvPath')?.trim() ?? '';
+    return findPortfolio(configured, (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath));
+  }
+
+  private cancelCsvUpdate(): void {
+    this.pendingCsv = null;
+    this.send({ type: 'csvUpdate', preview: null });
+  }
+
+  /** Writes nothing. */
+  private async previewCsvUpdate(): Promise<void> {
+    this.cancelCsvUpdate();
+    if (this.brokers.busy()) throw new Error('Sincronizzazione in corso: riprova quando è finita.');
+    const path = this.csvPath();
+    if (!path) throw new Error('Nessun file CSV.');
+    const snapshots = await this.brokers.liveData();
+    if (snapshots.length === 0) throw new Error('Nessun broker con dati: il CSV resta com\'è.');
+    const signature = this.brokers.signature();
+    const assignments = this.brokers.assignments();
+    const source = readFileSync(path, 'utf8');
+    const table = readPortfolio(path);
+    const market = await this.evaluate(table, snapshots);
+    const update = planCsvUpdate(table, market, assignments);
+    const location = await this.brokers.csvLocation(path);
+    const cost = (item: CsvTable): number | null => evaluatePortfolio(item, market.quotes, market.rates)
+      .reduce<number | null>((sum, row) => (sum === null || row.invested === null ? null : sum + row.invested), 0);
+    this.pendingCsv = { path, source, signature, update };
+    const { changes, kept, excluded } = update;
+    this.send({
+      type: 'csvUpdate',
+      preview: { path, location, changes, kept, excluded, costBefore: cost(table), costAfter: cost(update.table) },
+    });
+  }
+
+  private async confirmCsvUpdate(): Promise<void> {
+    const pending = this.pendingCsv;
+    if (!pending || pending.update.changes.length === 0) return;
+    const { path, update } = pending;
+    const count = update.changes.length;
+    const answer = await vscode.window.showWarningMessage(
+      `Aggiornare ${count === 1 ? '1 riga' : `${count} righe`} di ${basename(path)}?`,
+      { modal: true, detail: 'Prima salvo una copia del file attuale in una cartella backup con data e ora.' }, 'Scrivi',
+    );
+    if (answer !== 'Scrivi' || this.pendingCsv !== pending) return;
+    // No `await` between this check and the save: a change from another program must not get lost.
+    if (this.csvPath() !== path || readFileSync(path, 'utf8') !== pending.source || this.brokers.signature() !== pending.signature) {
+      this.cancelCsvUpdate();
+      throw new Error('Il CSV o i dati dei broker sono cambiati dopo l\'anteprima: prepara di nuovo l\'aggiornamento.');
+    }
+    const backup = backupPortfolio(path, new Date());
+    savePortfolio(path, update.table);
+    this.cancelCsvUpdate();
+    await this.brokers.setAssignments(update.assignments);
+    this.toast('success', `CSV aggiornato. Copia del file precedente: ${backup}`);
     await this.reload(false);
   }
 
@@ -331,6 +468,9 @@ export class PortfolioService {
     const { analysis, filePath } = this.state;
     if (analysis) {
       data = analysisCsv(analysis.rows);
+      if (analysis.options.length > 0) {
+        data += `\nOpzioni (contratti negativi = venduti, valore negativo = costo per richiuderli):\n${optionsCsv(analysis.options)}`;
+      }
       system += '\n\nAnalizza la seguente tabella riassuntiva del portafoglio (DCA and Gain Analysis):\n';
     } else if (filePath && existsSync(filePath)) {
       data = readFileSync(filePath, 'utf8');

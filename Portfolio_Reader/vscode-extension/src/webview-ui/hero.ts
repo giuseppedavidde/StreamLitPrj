@@ -54,9 +54,12 @@ function chip(label: string, row: EvaluatedRow): HTMLElement {
   return el('span', { className: `hero-chip ${tone}`, text: `${label}: ${row.symbol} ${pct > 0 ? '+' : ''}${fmtPct(pct)}` });
 }
 
-export function renderHero(summary: Summary): HTMLElement {
-  const count = summary.valued.length + summary.excluded.length;
-  const chips: HTMLElement[] = [el('span', { className: 'hero-chip', text: `${count} titoli` })];
+export function renderHero(summary: Summary, custody: HTMLElement | null = null): HTMLElement {
+  const chips: HTMLElement[] = [el('span', { className: 'hero-chip', text: `${summary.count} titoli` })];
+  const contracts = summary.options.length;
+  if (contracts > 0) {
+    chips.push(el('span', { className: 'hero-chip', text: contracts === 1 ? '1 opzione' : `${contracts} opzioni` }));
+  }
   if (summary.best) chips.push(chip('🏆 Migliore', summary.best));
   if (summary.worst) chips.push(chip('🔻 Peggiore', summary.worst));
 
@@ -90,6 +93,12 @@ export function renderHero(summary: Summary): HTMLElement {
           part('🏦 Capitale investito', fmtEur(summary.invested)),
           part('📈 Guadagno', `${summary.gain > 0 ? '+' : ''}${fmtEur(summary.gain)}`, summary.gain >= 0 ? 'good' : 'bad'),
         ]),
+        Math.abs(summary.gross - summary.invested) > 0.005
+          ? el('p', {
+            className: 'muted',
+            text: `Il capitale è al netto dei premi incassati e delle vendite allo scoperto. Il rendimento è calcolato su ${fmtEur(summary.gross)}.`,
+          })
+          : null,
         el('div', { className: 'hero-chips' }, chips),
       ]),
       el('div', { className: 'hero-ring-wrap' }, [
@@ -98,6 +107,8 @@ export function renderHero(summary: Summary): HTMLElement {
       ]),
     ]),
   );
+
+  if (custody) hero.append(custody);
 
   const shares = summary.categories.filter((category) => category.value > 0);
   const total = shares.reduce((sum, category) => sum + category.value, 0);
@@ -116,6 +127,7 @@ export function renderHero(summary: Summary): HTMLElement {
       dot.style.background = colors.get(category.name)!;
       legend.append(el('span', {}, [dot, `${category.name} ${fmtPct(share)}`]));
     }
+    if (contracts > 0) legend.append(el('span', { text: 'opzioni non incluse nelle quote' }));
     hero.append(bar, legend);
   }
 
