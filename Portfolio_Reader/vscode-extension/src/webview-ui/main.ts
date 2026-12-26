@@ -1,4 +1,5 @@
 import { PROVIDER_MODELS, type HostMessage, type PortfolioState } from '../types';
+import { renderAccess } from './access';
 import { el } from './dom';
 import type { Page, UiContext, UiState } from './context';
 import type { UiTransport } from './transport';
@@ -12,7 +13,7 @@ import { renderChat, updateChatStreaming } from './chat';
 
 const PAGES: Page[] = ['dashboard', 'operations', 'stock', 'chat', 'brokers'];
 
-export function startUi(transport: UiTransport): void {
+export function startUi(transport: UiTransport, platform: 'vscode' | 'web' = 'vscode'): void {
   const persisted = transport.getState() ?? {};
   const rootElement = document.getElementById('root');
   if (!rootElement) throw new Error('Root element mancante');
@@ -21,6 +22,8 @@ export function startUi(transport: UiTransport): void {
   const state: UiState = {
     page: persisted.page && PAGES.includes(persisted.page) ? persisted.page : 'dashboard',
     version: '0.1.0',
+    platform,
+    cloud: null,
     portfolio: { filePath: null, error: null, columns: [], rows: [], tickers: [], loading: true, analysis: null },
     brokers: null,
     csvUpdate: null,
@@ -57,6 +60,13 @@ export function startUi(transport: UiTransport): void {
   function renderMain(): void {
     if (!mainElement) return;
     const main = mainElement;
+    if (state.platform === 'web') {
+      if (state.page === 'stock' || state.page === 'chat') state.page = 'dashboard';
+      if (!state.cloud?.tokenSet) {
+        renderAccess(main, ctx);
+        return;
+      }
+    }
     switch (state.page) {
       case 'operations':
         renderOperations(main, ctx);
@@ -178,6 +188,10 @@ export function startUi(transport: UiTransport): void {
         state.chat = message.messages;
         state.chatStreaming = null;
         if (state.page === 'chat') renderMain();
+        break;
+      case 'cloud':
+        state.cloud = message.state;
+        renderAll();
         break;
       case 'navigate':
         state.page = message.page;

@@ -10,11 +10,9 @@ import type { BrokerSnapshot } from './brokers/types';
 import type { CsvTable } from './core/csv';
 import { planCsvUpdate, type CsvUpdate } from './core/csvUpdate';
 import { buildHistory } from './core/history';
-import { allocate, evaluateLive, remainingParts, yahooSymbol } from './core/live';
-import { evaluateOptions, optionQuoteSymbol, today } from './core/options';
+import { today } from './core/options';
 import {
   applyTransaction,
-  csvParts,
   evaluatePortfolio,
   portfolioSymbols,
   symbolColumn,
@@ -22,8 +20,10 @@ import {
   type TransactionInput,
 } from './core/portfolio';
 import { analysisCsv, optionsCsv } from './core/summary';
+import { analyse } from './core/view';
 import { backupPortfolio, findPortfolio, readPortfolio, savePortfolio } from './csvFile';
 import { DotEnv } from './env';
+import { fetchMarket } from './market/liveMarket';
 import { YahooClient } from './market/yahoo';
 import {
   PROVIDER_MODELS,
@@ -39,7 +39,6 @@ import {
 } from './types';
 
 const LLM_TIMEOUT_MS = 300_000;
-const ISIN = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 
 export class PortfolioService {
   private post: ((message: HostMessage) => void) | null = null;
@@ -69,6 +68,7 @@ export class PortfolioService {
         if (reset) this.state = { ...this.state, analysis: null };
         await this.reload(false);
       },
+      csvPath: () => this.csvPath(),
     });
   }
 
@@ -192,14 +192,7 @@ export class PortfolioService {
       this.publish(next);
       const market = await this.evaluate(table, snapshots);
       if (sequence !== this.sequence) return;
-      const rows = live
-        ? evaluateLive(
-          remainingParts(market.parts, allocate(market, this.brokers.assignments()), snapshots),
-          snapshots, market.aliases, market.tickers,
-          market.quotes, market.rates,
-        )
-        : evaluatePortfolio(table, market.quotes, market.rates);
-      const options = live ? evaluateOptions(snapshots, market.quotes, market.rates, today()) : [];
+      const { rows, options } = analyse(table, market, this.brokers.assignments(), live);
       this.brokers.setMarket(market);
       this.publish({
         ...next,
@@ -218,31 +211,13 @@ export class PortfolioService {
 
   /** Quotes, rates and ISIN tickers for the CSV symbols and the broker positions. */
   private async evaluate(table: CsvTable, snapshots: BrokerSnapshot[]) {
-    for (const name of ['Symbol', 'Category']) {
-      if (!table.columns.includes(name)) throw new Error(`Colonna '${name}' mancante nel portafoglio.`);
-    }
-    const positions = snapshots.flatMap((snapshot) => snapshot.positions);
-    const isins = new Set([...positions.flatMap((position) => [position.isin, position.symbol]), ...portfolioSymbols(table)]
-      .filter((value): value is string => value !== null && ISIN.test(value)));
-    const tickers = new Map<string, string>();
-    await Promise.all([...isins].map(async (isin) => {
-      const ticker = await this.yahoo.ticker(isin);
-      if (ticker) tickers.set(isin, ticker);
-    }));
-    const aliases = this.config().get<Record<string, string>>('instrumentAliases') ?? {};
-    // An alias gives the ticker when Yahoo does not know the ISIN: the broker position keeps a price.
-    for (const [symbol, isin] of Object.entries(aliases)) {
-      if (ISIN.test(isin) && !ISIN.test(symbol) && !tickers.has(isin)) tickers.set(isin, symbol);
-    }
-    const { quotes, rates } = await this.yahoo.market(
-      [...portfolioSymbols(table), ...positions.flatMap((position) => {
-        const symbol = position.option ? optionQuoteSymbol(position, today()) : yahooSymbol(position, tickers);
-        return symbol ? [symbol] : [];
-      })],
-      (line) => this.output.appendLine(line),
-      positions.flatMap((position) => [position.currency, ...(position.price ? [position.price.currency] : [])]),
-    );
-    return { parts: csvParts(table), snapshots, aliases, tickers, quotes, rates };
+    const { market } = await fetchMarket({
+      table, snapshots,
+      aliases: this.config().get<Record<string, string>>('instrumentAliases') ?? {},
+      yahoo: this.yahoo,
+      log: (line) => this.output.appendLine(line),
+    });
+    return market;
   }
 
   private async openCsv(): Promise<void> {

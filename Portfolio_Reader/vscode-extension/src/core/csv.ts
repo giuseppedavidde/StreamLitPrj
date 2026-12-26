@@ -39,6 +39,10 @@ export function parseCsv(source: string, delimiter = ';'): CsvTable {
   return { columns, rows, eol: text.includes('\r\n') ? '\r\n' : '\n', bom };
 }
 
+/** Bytes that are not UTF-8 cause an error and not silent damage. */
+export const decodeCsv = (bytes: Uint8Array): CsvTable =>
+  parseCsv(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes));
+
 export function serializeCsv(table: CsvTable, delimiter = ';'): string {
   const quote = (cell: string): string => (cell.includes(delimiter) || /["\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell);
   const lines = [table.columns, ...table.rows].map((row) => row.map(quote).join(delimiter) + table.eol);

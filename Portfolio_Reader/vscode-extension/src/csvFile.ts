@@ -1,12 +1,10 @@
 /** File access for the portfolio CSV. No VS Code dependency. */
 import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, chmodSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { parseCsv, serializeCsv, type CsvTable } from './core/csv';
+import { decodeCsv, serializeCsv, type CsvTable } from './core/csv';
 
 export function readPortfolio(path: string): CsvTable {
-  // A file that is not UTF-8 causes an error and not silent damage.
-  const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
-  return parseCsv(text);
+  return decodeCsv(readFileSync(path));
 }
 
 export function savePortfolio(path: string, table: CsvTable): void {

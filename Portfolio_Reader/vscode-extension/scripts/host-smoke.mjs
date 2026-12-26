@@ -65,6 +65,7 @@ writeFileSync(csvPath, fixtureCsv);
 // Temporary data repository and downloads folder: the smoke never touches real data.
 const dataRepo = mkdtempSync(join(tmpdir(), 'portfolio-host-data-'));
 const downloads = mkdtempSync(join(tmpdir(), 'portfolio-host-dl-'));
+const remote = mkdtempSync(join(tmpdir(), 'portfolio-host-remote-'));
 execFileSync('git', ['init', '-b', 'main', dataRepo], { stdio: 'pipe' });
 const trPath = join(downloads, 'trade-republic.csv');
 writeFileSync(trPath, [
@@ -349,6 +350,30 @@ try {
     throw new Error('the extension made a commit');
   }
 
+  // Publication for the web app: a temporary bare repository is the remote.
+  const git = (...args) => execFileSync('git', ['-C', dataRepo, ...args], { stdio: 'pipe' }).toString().trim();
+  execFileSync('git', ['init', '--bare', '-b', 'main', remote], { stdio: 'pipe' });
+  git('config', 'user.name', 'Smoke');
+  git('config', 'user.email', 'smoke@example.test');
+  git('commit', '--allow-empty', '-m', 'init');
+  git('remote', 'add', 'origin', remote);
+  git('push', '-u', 'origin', 'main');
+  warningAnswer = undefined;
+  await webviewReceive({ type: 'publishWeb' });
+  if (git('rev-list', '--all', '--count') !== '1') throw new Error('publication without the answer of the user');
+  warningAnswer = 'Pubblica';
+  await webviewReceive({ type: 'publishWeb' });
+  await idle();
+  const published = execFileSync('git', ['-C', remote, 'ls-tree', '-r', '--name-only', 'main']).toString();
+  for (const path of ['Portfolio/web/state.json', 'Portfolio/ibkr/snapshot.json']) {
+    if (!published.includes(path)) throw new Error(`not published: ${path} ${last('toast')?.message}`);
+  }
+  const state = execFileSync('git', ['-C', remote, 'show', 'main:Portfolio/web/state.json']).toString();
+  if (typeof JSON.parse(state).depositCosts !== 'object') throw new Error('the state file has no depositCosts');
+  for (const secret of [BITPANDA_KEY, 'synthetic-flex-token', storage]) {
+    if (state.includes(secret)) throw new Error(`the state file contains: ${secret}`);
+  }
+
   view.dispose();
   if (!disposed) throw new Error('view dispose failed');
   extension.deactivate();
@@ -359,4 +384,5 @@ try {
   rmSync(workspace, { recursive: true, force: true });
   rmSync(dataRepo, { recursive: true, force: true });
   rmSync(downloads, { recursive: true, force: true });
+  rmSync(remote, { recursive: true, force: true });
 }

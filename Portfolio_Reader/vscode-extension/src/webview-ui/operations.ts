@@ -147,6 +147,9 @@ export function renderOperations(root: HTMLElement, ctx: UiContext): void {
 
   const form = card('➕ Aggiungi transazione');
   form.body.append(el('div', { className: 'form-grid' }, fields), el('div', { className: 'button-row' }, [submit]));
+  if (ctx.state.platform === 'web') {
+    form.body.append(el('p', { className: 'hint', text: 'Il salvataggio crea un commit nel repository privato.' }));
+  }
   const raw = card('📄 Portafoglio (CSV)', 'Sola lettura.');
   raw.body.append(table(portfolio.columns, portfolio.rows));
   root.append(form.section, raw.section);

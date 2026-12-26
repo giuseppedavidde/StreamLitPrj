@@ -2,6 +2,7 @@ import type {
   AiConfigState,
   BrokersState,
   ChatMessage,
+  CloudState,
   CsvUpdatePreview,
   Page,
   PortfolioState,
@@ -14,6 +15,8 @@ export type { Page };
 export interface UiState {
   page: Page;
   version: string;
+  platform: 'vscode' | 'web';
+  cloud: CloudState | null; // web app only
   portfolio: PortfolioState;
   brokers: BrokersState | null;
   csvUpdate: CsvUpdatePreview | null;

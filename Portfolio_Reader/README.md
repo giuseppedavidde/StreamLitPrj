@@ -33,4 +33,4 @@ This project is licensed under the MIT License.
 
 ## VS Code extension
 
-The folder `vscode-extension/` contains a VS Code extension for the same CSV portfolio. Its package is `portfolio-reader-0.2.3.vsix`. See `vscode-extension/README.md`.
+The folder `vscode-extension/` contains a VS Code extension for the same CSV portfolio. Its package is `portfolio-reader-0.4.0.vsix`. The web app is at <https://giuseppedavidde.github.io/StreamLitPrj/Portfolio_Reader/>. See `vscode-extension/README.md`.

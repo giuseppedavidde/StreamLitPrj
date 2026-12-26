@@ -1,6 +1,9 @@
 node_modules/
 dist/
 dist-preview/
+dist-web/
+dist-web-preview/
+dist-cloud/
 *.vsix
 *.csv
 .env
