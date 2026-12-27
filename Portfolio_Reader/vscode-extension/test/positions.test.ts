@@ -39,3 +39,32 @@ describe('buildPositions', () => {
     expect(one(move('buy', 1, 10), move('buy', 1, 10, { currency: 'USD' }))).toMatchObject({ invested: null });
   });
 });
+
+describe('re-booking and split', () => {
+  const day = (date: string) => ({ date });
+
+  it('keeps the cost if a re-booking removes all the shares and adds them again', () => {
+    const position = one(
+      move('buy', 9, 900, day('2026-01-01')), move('neutral', -9, null, day('2026-02-01')), move('neutral', 9, null, day('2026-02-01')),
+    );
+    expect(position).toMatchObject({ shares: 9, invested: 900, issue: null });
+  });
+
+  it('starts again if a neutral row closes the position', () => {
+    const position = one(
+      move('buy', 9, 900, day('2026-01-01')), move('neutral', -9, null, day('2026-02-01')), move('buy', 1, 50, day('2026-03-01')),
+    );
+    expect(position).toMatchObject({ shares: 1, invested: 50 });
+  });
+
+  it('moves the cost to the new ISIN of a split', () => {
+    const next = { instrument: 'XX2', isin: 'XX2', symbol: 'XX2', successor: 'XX2', ...day('2026-02-01') };
+    const result = buildPositions([
+      move('buy', 30, 300, day('2026-01-01')),
+      move('unknown', -30, null, { ...day('2026-02-01'), successor: 'XX2', issue: 'Operazione da verificare' }),
+      move('unknown', 2, null, { ...next, issue: 'Operazione da verificare' }),
+    ]);
+    expect(result.positions).toHaveLength(1);
+    expect(result.positions[0]).toMatchObject({ isin: 'XX2', shares: 2, invested: 300, issue: null });
+  });
+});

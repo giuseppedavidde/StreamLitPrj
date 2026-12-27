@@ -8,7 +8,8 @@ import type { BrokerId, BrokerPosition, BrokerSnapshot, Openings } from '../brok
 import { decode, type Format } from './index';
 import {
   brokerOf, COSTS_FILE, costsFromText, endOf, FOLDERS, inspect, loadImports, parseSnapshot, planImport, ROOT,
-  type Costs, type ImportBroker, type Preview, type PreviewPlan, type StoredFile,
+  TRANSFER_COSTS, transferCostsFromText,
+  type Costs, type ImportBroker, type TransferCosts, type Preview, type PreviewPlan, type StoredFile,
 } from './ledger';
 
 export type { Preview, PreviewPlan };
@@ -19,12 +20,18 @@ export function costBasis(root: string, bitpanda: readonly BrokerPosition[] = []
   return costsFromText(decode(readFileSync(path)), bitpanda);
 }
 
+function transferCosts(root: string): TransferCosts {
+  const path = join(root, ROOT, ...TRANSFER_COSTS);
+  return existsSync(path) ? transferCostsFromText(decode(readFileSync(path))) : {};
+}
+
 const README = `# Portfolio
 
 File gestiti dall'estensione Portfolio Reader.
 
 - \`trade-republic/transactions/\`: export delle transazioni di Trade Republic, senza dati personali.
 - \`flatex/transactions/\` e \`flatex/holdings/\`: export Depotumsätze e Depotbestand di Flatex, senza numeri di conto.
+- \`flatex/transfer-costs.csv\` (facoltativo, scritto a mano): costo in EUR dei titoli arrivati da un'altra banca. Colonne \`ISIN;Shares;Invested (EUR)\`, punto decimale.
 - \`ibkr/\`, \`bitpanda/\`, \`etoro/\`: ultima fotografia delle posizioni (\`snapshot.json\`).
 - \`web/state.json\`: prezzi e impostazioni per la web app, senza chiavi.
 `;
@@ -81,7 +88,7 @@ const filesOf = (root: string, broker: ImportBroker): StoredFile[] =>
 export function load(root: string, openings: Openings = {}, costs: Costs = costBasis(root)): {
   snapshots: BrokerSnapshot[]; errors: Partial<Record<BrokerId, string>>;
 } {
-  return loadImports((broker) => filesOf(root, broker), openings, costs);
+  return loadImports((broker) => filesOf(root, broker), openings, costs, transferCosts(root));
 }
 
 /** Reads and checks the files. It writes nothing. */
@@ -95,7 +102,7 @@ export function preview(files: readonly string[], root: string, openings: Openin
     const hash = createHash('sha256').update(text).digest('hex').slice(0, 8);
     return { ...item, hash };
   });
-  return planImport(items, before, openings);
+  return planImport(items, before, openings, transferCosts(root));
 }
 
 function ensureReadme(root: string): void {
