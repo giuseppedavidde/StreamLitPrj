@@ -13,6 +13,8 @@ import { parseWebState, WEB_STATE_PATH, type WebState } from '../core/webState';
 import { decode, type Format } from '../importers/index';
 import {
   brokerOf, COSTS_FILE, costsFromText, endOf, FOLDERS, inspect, loadImports, parseSnapshot, planImport, ROOT,
+  TRANSFER_COSTS, transferCostsFromText,
+  type TransferCosts,
   type ImportBroker, type PreviewPlan, type StoredFile,
 } from '../importers/ledger';
 import type { HostMessage, PortfolioState, PortfolioView, UploadedFile, WebviewMessage } from '../types';
@@ -45,6 +47,7 @@ interface Data {
   published: WebState | null;
   market: LiveMarket;
   importErrors: Partial<Record<ImportBroker, string>>;
+  transfers: TransferCosts;
   auto: AutoState | null;
   autoErrors: Partial<Record<BrokerId, string>>;
   pricesAt: string | null;
@@ -212,7 +215,8 @@ export class WebService {
   private async read(repo: GitHubRepo, ref: string): Promise<Data> {
     const tree = await repo.tree(ref);
     const snapshotPaths = API_BROKERS.map((broker) => `${ROOT}/${broker}/snapshot.json`);
-    const wanted = [CSV_PATH, COSTS_FILE, WEB_STATE_PATH, ...snapshotPaths].filter((path) => tree.has(path))
+    const transfersPath = [ROOT, ...TRANSFER_COSTS].join('/');
+    const wanted = [CSV_PATH, COSTS_FILE, transfersPath, WEB_STATE_PATH, ...snapshotPaths].filter((path) => tree.has(path))
       .concat([...tree.keys()].filter((path) => formatOf(path)));
     const contents = new Map<string, Uint8Array>();
     let next = 0;
@@ -267,6 +271,8 @@ export class WebService {
       if (entry?.error && (!used || Date.parse(entry.checkedAt) > Date.parse(used.syncedAt))) autoErrors[broker] = entry.error;
     }
     const files = [...contents].filter(([path]) => formatOf(path)).map(([path, bytes]) => ({ path, bytes }));
+    const transfersBytes = contents.get(transfersPath);
+    const transfers = transfersBytes ? transferCostsFromText(decode(transfersBytes)) : {};
     let importErrors: Data['importErrors'] = {};
     try {
       const bitpanda = snapshots.find((snapshot) => snapshot.broker === 'bitpanda')?.positions;
@@ -274,6 +280,7 @@ export class WebService {
       const imports = loadImports(
         (broker) => storedFiles(files, broker), published?.openings ?? {},
         costs ? costsFromText(decode(costs), bitpanda) : {},
+        transfers,
       );
       snapshots.push(...imports.snapshots);
       importErrors = imports.errors;
@@ -289,7 +296,7 @@ export class WebService {
       quotes,
       rates,
     };
-    return { table, tableError, files, published, market, importErrors, auto, autoErrors, pricesAt: at };
+    return { table, tableError, files, published, market, importErrors, transfers, auto, autoErrors, pricesAt: at };
   }
 
   /** The branch of the GitHub Action is optional. A failure does not stop the load. */
@@ -397,7 +404,7 @@ export class WebService {
     }
     this.pending = planImport(items, {
       traderepublic: storedFiles(data.files, 'traderepublic'), flatex: storedFiles(data.files, 'flatex'),
-    }, data.published?.openings ?? {});
+    }, data.published?.openings ?? {}, data.transfers);
     this.render(this.loading);
   }
 

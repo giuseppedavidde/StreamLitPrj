@@ -71,6 +71,9 @@ export function parseFlatexTransactions(table: CsvTable): Parsed {
       date, ...instrument(isin), name, category: isin.startsWith('XF') ? 'Crypto' : 'Stock',
       shares, kind: 'unknown', cost: null, currency: 'EUR', issue: null,
     };
+    const successor = /split.* in isin ([a-z0-9]{12})\b/.exec(lower)?.[1]?.toUpperCase();
+    if (successor) movement.successor = successor;
+    if (lower.includes('wp-eingang')) movement.transfer = true;
     const buy = lower.includes('order kauf');
     const sell = /order verkauf|ablauf|vorz\. ko/.test(lower);
     if (lower.includes('storno')) movement.issue = 'Storno da verificare';

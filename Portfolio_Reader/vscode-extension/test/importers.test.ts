@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCsv } from '../src/core/csv';
 import { parseFlatexHoldings, parseFlatexTransactions } from '../src/importers/flatex';
+import { snapshotOf, transferCostsFromText } from '../src/importers/ledger';
 import { decode, detect, sanitize } from '../src/importers/index';
 import { parseTradeRepublic } from '../src/importers/tradeRepublic';
 import { costBasis, load } from '../src/importers/store';
@@ -202,5 +203,39 @@ describe('crypto unit cost', () => {
     // 1100 from the file (the small reward is free) plus the later transfer at the file cost.
     expect(load(root).snapshots[0]!.positions[0]!.invested).toBeCloseTo(1300);
     rmSync(root, { recursive: true, force: true });
+  });
+});
+
+describe('Flatex transfer costs', () => {
+  const rows = [
+    flatexA('01.02.2026', 'XX0000000009', '40', 'WP-Eingang XX', '1'),
+    flatexA('02.02.2026', 'XX0000000009', '-40', 'Storno WP-Eingang XX', '2'),
+    flatexA('03.02.2026', 'XX0000000009', '40', 'WP-Eingang XX', '3'),
+  ];
+  const file = { format: 'flatex/transactions' as const, text: `${FLATEX_A}\n${rows.join('\n')}\n`, name: 'a', end: '2026-02-03', modified: '' };
+  const position = (text: string) => snapshotOf('flatex', [file], {}, {}, transferCostsFromText(text))!.positions[0]!;
+
+  it('gives the cost to the transfer and removes the cancelled rows', () => {
+    expect(position('ISIN;Shares;Invested (EUR)\nXX0000000009;40;1000.50\n'))
+      .toMatchObject({ shares: 40, invested: 1000.5, issue: null });
+  });
+
+  it('does nothing if the quantity is different', () => {
+    expect(position('ISIN;Shares;Invested (EUR)\nXX0000000009;39;1000\n').invested).toBe(0);
+  });
+});
+
+describe('Flatex transfer costs on import', () => {
+  const rows = [
+    flatexA('01.02.2026', 'XX0000000009', '40', 'WP-Eingang XX', '1'),
+    flatexA('02.02.2026', 'XX0000000009', '-40', 'Storno WP-Eingang XX', '2'),
+  ];
+  const snapshot = (list: string[]) => snapshotOf('flatex', [
+    { format: 'flatex/transactions', text: `${FLATEX_A}\n${list.join('\n')}\n`, name: 'a', end: '2026-02-03', modified: '' },
+  ], {})!;
+
+  it('asks for the cost of a transfer and ignores a cancelled transfer', () => {
+    expect(snapshot([rows[0]!]).positions[0]!.issue).toContain('transfer-costs.csv');
+    expect(snapshot(rows)).toMatchObject({ positions: [], skipped: [] });
   });
 });

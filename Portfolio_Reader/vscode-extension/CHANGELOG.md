@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.2
+
+- An import preview uses `transfer-costs.csv`. A new full export needs no change of the file.
+- A transfer without a cost says which file to complete.
+
+## 0.4.1
+
+- Flatex: a re-booking (`Thesaurierung`) no longer sets the cost to zero.
+- Flatex: a reverse split with a new ISIN keeps the cost.
+- Flatex: `Portfolio/flatex/transfer-costs.csv` (`ISIN;Shares;Invested (EUR)`) gives the cost of securities moved in from another bank.
+
 ## 0.4.0
 
 - Automatic refresh with a GitHub Action in the private data repository: prices and broker positions at fixed times, with the PC off. Template: `cloud/portfolio-refresh.yml`.

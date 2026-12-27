@@ -73,6 +73,43 @@ function exactCost(position: BrokerPosition, movements: readonly Movement[], bas
   return Math.abs(then - basis.quantity) <= then * 0.01 ? { ...position, invested: basis.total + later } : position;
 }
 
+// Cost of the securities that came from another bank: the Flatex export does not give it in EUR.
+export const TRANSFER_COSTS = ['flatex', 'transfer-costs.csv'];
+export type TransferCosts = Readonly<Record<string, { shares: number; invested: number }>>;
+
+/** Columns `ISIN;Shares;Invested (EUR)`, decimal point. */
+export function transferCostsFromText(text: string): TransferCosts {
+  const { columns, rows } = parseCsv(text, ';');
+  const [isin, shares, invested] = ['ISIN', 'Shares', 'Invested (EUR)'].map((name) => columns.indexOf(name)) as [number, number, number];
+  if (isin < 0 || shares < 0 || invested < 0) return {};
+  return Object.fromEntries(rows
+    .map((row) => [(row[isin] ?? '').trim(), { shares: Number(row[shares]), invested: Number(row[invested]) }] as const)
+    .filter(([key, value]) => key !== '' && value.shares > 0 && value.invested > 0));
+}
+
+/**
+ * The transfer rows of an ISIN become one buy, if their total quantity agrees with the cost file.
+ * Cancelled transfers need no check. A transfer without a cost tells the user which file to complete.
+ */
+function withTransferCosts(movements: Movement[], costs: TransferCosts): Movement[] {
+  let list = movements;
+  for (const instrument of new Set(movements.filter((item) => item.transfer).map((item) => item.instrument))) {
+    const rows = list.filter((item) => item.transfer && item.instrument === instrument);
+    const total = rows.reduce((sum, item) => sum + item.shares, 0);
+    const cost = costs[instrument];
+    if (cost && Math.abs(total - cost.shares) <= 1e-4) {
+      const last = rows.reduce((a, b) => (b.date >= a.date ? b : a));
+      const buy: Movement = { ...last, shares: cost.shares, kind: 'buy', cost: cost.invested, currency: 'EUR', issue: null };
+      list = list.filter((item) => item === last || !rows.includes(item)).map((item) => (item === last ? buy : item));
+    } else {
+      const issue = Math.abs(total) <= 1e-4 ? null
+        : `Trasferimento di titoli senza costo: completa ${[ROOT, ...TRANSFER_COSTS].join('/')}`;
+      list = list.map((item) => (rows.includes(item) ? { ...item, kind: issue ? item.kind : 'neutral', issue } : item));
+    }
+  }
+  return list;
+}
+
 export type ImportBroker = 'traderepublic' | 'flatex';
 export const brokerOf = (format: Format): ImportBroker => (format.startsWith('flatex') ? 'flatex' : 'traderepublic');
 
@@ -123,13 +160,16 @@ export function withHoldings(positions: readonly BrokerPosition[], holdings: rea
   });
 }
 
-export function snapshotOf(broker: ImportBroker, files: readonly StoredFile[], openings: Openings, costs: Costs = {}): BrokerSnapshot | null {
+export function snapshotOf(
+  broker: ImportBroker, files: readonly StoredFile[], openings: Openings, costs: Costs = {},
+  transfers: TransferCosts = {},
+): BrokerSnapshot | null {
   if (files.length === 0) return null;
   const own = Object.fromEntries(Object.entries(openings)
     .filter(([key]) => key.startsWith(`${broker}|`))
     .map(([key, value]) => [key.slice(broker.length + 1), value]));
   const merged = merge(files.filter((file) => file.format !== 'flatex/holdings'), costs);
-  const built = buildPositions(merged.movements, own);
+  const built = buildPositions(withTransferCosts(merged.movements, transfers), own);
   let positions = broker === 'traderepublic'
     ? built.positions.map((position) => exactCost(position, merged.movements, costs[position.symbol]))
     : built.positions;
@@ -158,13 +198,13 @@ export function endOf(format: Format, name: string): string {
 
 /** One snapshot for each imported broker. An error of one broker does not stop the other. */
 export function loadImports(
-  filesOf: (broker: ImportBroker) => StoredFile[], openings: Openings, costs: Costs,
+  filesOf: (broker: ImportBroker) => StoredFile[], openings: Openings, costs: Costs, transfers: TransferCosts = {},
 ): { snapshots: BrokerSnapshot[]; errors: Partial<Record<BrokerId, string>> } {
   const snapshots: BrokerSnapshot[] = [];
   const errors: Partial<Record<BrokerId, string>> = {};
   for (const broker of ['traderepublic', 'flatex'] as const) {
     try {
-      const snapshot = snapshotOf(broker, filesOf(broker), openings, costs);
+      const snapshot = snapshotOf(broker, filesOf(broker), openings, costs, transfers);
       if (snapshot) snapshots.push(snapshot);
     } catch (error) {
       errors[broker] = `Import non leggibile: ${(error as Error).message}`;
@@ -200,6 +240,7 @@ export function inspect(name: string, modified: Date, bytes: Uint8Array): Omit<I
 /** Plans the writes and the preview. It writes nothing. */
 export function planImport(
   items: readonly ImportItem[], before: Record<ImportBroker, StoredFile[]>, openings: Openings,
+  transfers: TransferCosts = {},
 ): PreviewPlan {
   const stored = { ...before };
   const result: PreviewFile[] = [];
@@ -238,8 +279,8 @@ export function planImport(
   const issues = new Set<string>();
   for (const broker of ['traderepublic', 'flatex'] as const) {
     if (stored[broker] === before[broker]) continue;
-    const old = snapshotOf(broker, before[broker], openings)?.positions ?? [];
-    const next = snapshotOf(broker, stored[broker], openings);
+    const old = snapshotOf(broker, before[broker], openings, {}, transfers)?.positions ?? [];
+    const next = snapshotOf(broker, stored[broker], openings, {}, transfers);
     const id = (position: BrokerPosition): string => position.isin ?? position.symbol;
     const all = new Map([...old, ...(next?.positions ?? [])].map((position) => [id(position), position.name]));
     for (const [instrument, name] of all) {
