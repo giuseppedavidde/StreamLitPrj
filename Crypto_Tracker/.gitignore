@@ -9,3 +9,4 @@ tests_*
 *pycache*
 agents_backup/*
 agents/*
+*.vsix

@@ -1,0 +1,270 @@
+{
+  "name": "crypto-tracker",
+  "displayName": "Crypto Tracker",
+  "description": "Portafoglio crypto: costo medio, Smart DCA, sincronizzazione GitHub e report AI.",
+  "version": "0.1.1",
+  "publisher": "local",
+  "license": "MIT",
+  "private": true,
+  "icon": "media/icon.png",
+  "engines": {
+    "vscode": "^1.85.0",
+    "node": ">=18"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "crypto",
+    "dca",
+    "portfolio"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onView:cryptoTracker.sidebar",
+    "onCommand:cryptoTracker.openDashboard",
+    "onCommand:cryptoTracker.pull",
+    "onCommand:cryptoTracker.push",
+    "onCommand:cryptoTracker.addTransaction",
+    "onCommand:cryptoTracker.importBitpanda",
+    "onCommand:cryptoTracker.refresh",
+    "onCommand:cryptoTracker.selectEnv"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "cryptoTracker.openDashboard",
+        "title": "Apri dashboard",
+        "category": "Crypto Tracker",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "cryptoTracker.pull",
+        "title": "Scarica da GitHub",
+        "category": "Crypto Tracker",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "cryptoTracker.push",
+        "title": "Invia a GitHub",
+        "category": "Crypto Tracker",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "cryptoTracker.addTransaction",
+        "title": "Aggiungi transazione",
+        "category": "Crypto Tracker",
+        "icon": "$(add)"
+      },
+      {
+        "command": "cryptoTracker.importBitpanda",
+        "title": "Importa CSV Bitpanda",
+        "category": "Crypto Tracker",
+        "icon": "$(file-add)"
+      },
+      {
+        "command": "cryptoTracker.refresh",
+        "title": "Aggiorna prezzi",
+        "category": "Crypto Tracker",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "cryptoTracker.selectEnv",
+        "title": "Seleziona il file .env",
+        "category": "Crypto Tracker",
+        "icon": "$(key)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "cryptoTracker.openDashboard",
+          "when": "view == cryptoTracker.sidebar",
+          "group": "navigation@1"
+        },
+        {
+          "command": "cryptoTracker.refresh",
+          "when": "view == cryptoTracker.sidebar",
+          "group": "navigation@2"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "cryptoTracker",
+          "title": "Crypto Tracker",
+          "icon": "media/activitybar-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "cryptoTracker": [
+        {
+          "id": "cryptoTracker.sidebar",
+          "name": "Crypto",
+          "type": "webview",
+          "contextualTitle": "Crypto Tracker"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Crypto Tracker",
+      "properties": {
+        "cryptoTracker.envPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Percorso assoluto del file .env. Vuoto: cerca nel workspace."
+        },
+        "cryptoTracker.github.repository": {
+          "type": "string",
+          "default": "giuseppedavidde/Data_for_Analysis",
+          "scope": "machine",
+          "description": "Repository GitHub (proprietario/nome)."
+        },
+        "cryptoTracker.github.path": {
+          "type": "string",
+          "default": "Crypto_Portfolio_csv.csv",
+          "scope": "machine",
+          "description": "Percorso del CSV nel repository."
+        },
+        "cryptoTracker.knowledgePath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Cartella wiki crypto_trading. Vuoto: ricerca automatica."
+        },
+        "cryptoTracker.claudeCode.path": {
+          "type": "string",
+          "default": "claude",
+          "scope": "machine",
+          "description": "Percorso della CLI Claude Code."
+        },
+        "cryptoTracker.defaultProvider": {
+          "type": "string",
+          "enum": [
+            "opencode",
+            "gemini",
+            "groq",
+            "ollama",
+            "openrouter",
+            "puter",
+            "llamacpp",
+            "claudecode"
+          ],
+          "default": "opencode",
+          "description": "Provider AI predefinito."
+        },
+        "cryptoTracker.defaultModel": {
+          "type": "string",
+          "default": "deepseek-v4-pro",
+          "description": "Modello AI predefinito."
+        },
+        "cryptoTracker.dustPercent": {
+          "type": "number",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 20,
+          "description": "Sotto questa percentuale del valore totale una posizione è piccola."
+        },
+        "cryptoTracker.dca.btcWmaProx": {
+          "type": "number",
+          "default": 1.05,
+          "minimum": 1,
+          "maximum": 2,
+          "description": "BTC/ETH: prossimità alla 200WMA."
+        },
+        "cryptoTracker.dca.btcMayerLow": {
+          "type": "number",
+          "default": 0.8,
+          "minimum": 0.1,
+          "maximum": 1.5,
+          "description": "BTC/ETH: Mayer Multiple sottovalutato."
+        },
+        "cryptoTracker.dca.btcMayerHigh": {
+          "type": "number",
+          "default": 2.4,
+          "minimum": 1.5,
+          "maximum": 5,
+          "description": "BTC/ETH: Mayer Multiple bolla."
+        },
+        "cryptoTracker.dca.btcRsiLow": {
+          "type": "number",
+          "default": 40,
+          "minimum": 10,
+          "maximum": 50,
+          "description": "BTC/ETH: RSI settimanale oversold."
+        },
+        "cryptoTracker.dca.btcRsiHigh": {
+          "type": "number",
+          "default": 75,
+          "minimum": 60,
+          "maximum": 90,
+          "description": "BTC/ETH: RSI settimanale overbought."
+        },
+        "cryptoTracker.dca.altRsiExt": {
+          "type": "number",
+          "default": 30,
+          "minimum": 10,
+          "maximum": 40,
+          "description": "Altcoin: RSI settimanale estremo oversold."
+        },
+        "cryptoTracker.dca.altRsiLow": {
+          "type": "number",
+          "default": 40,
+          "minimum": 10,
+          "maximum": 50,
+          "description": "Altcoin: RSI settimanale oversold."
+        },
+        "cryptoTracker.dca.altRsiHigh": {
+          "type": "number",
+          "default": 70,
+          "minimum": 60,
+          "maximum": 90,
+          "description": "Altcoin: RSI settimanale overbought."
+        },
+        "cryptoTracker.dca.altMayerLow": {
+          "type": "number",
+          "default": 0.8,
+          "minimum": 0.1,
+          "maximum": 1.5,
+          "description": "Altcoin: Mayer Multiple sottovalutato."
+        },
+        "cryptoTracker.dca.altMayerHigh": {
+          "type": "number",
+          "default": 2,
+          "minimum": 1.5,
+          "maximum": 5,
+          "description": "Altcoin: Mayer Multiple bolla."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run build",
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "golden": "PYTHONDONTWRITEBYTECODE=1 ../.venv/bin/python scripts/golden.py",
+    "smoke:webview": "npm run build && node scripts/webview-smoke.mjs",
+    "smoke:host": "npm run build && node scripts/host-smoke.mjs",
+    "preview": "npm run build && node scripts/preview.mjs",
+    "package": "vsce package --no-dependencies --allow-missing-repository --out ../crypto-tracker-0.1.0.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.1",
+    "esbuild": "^0.24.2",
+    "jsdom": "^31.0.1",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
