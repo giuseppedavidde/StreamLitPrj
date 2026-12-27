@@ -38,7 +38,13 @@ export interface Allocation {
 
 /** Yahoo symbol of a position. */
 export function yahooSymbol(position: BrokerPosition, tickers: Tickers): string {
-  return ISIN.test(position.symbol) ? tickers.get(position.symbol) ?? position.symbol : position.symbol;
+  if (ISIN.test(position.symbol)) return tickers.get(position.symbol) ?? position.symbol;
+  return position.symbol.replace(/^([A-Z]+)[./ ]([AB])$/, '$1-$2'); // Yahoo writes BRK.B as BRK-B
+}
+
+/** Brokers and old CSV rows call many ETFs `Stock`. The market data knows the type. */
+export function instrumentCategory(category: string, types: readonly (string | undefined)[]): string {
+  return (category === 'Stock' || category === 'Altro') && types.includes('ETF') ? 'ETF' : category;
 }
 
 /** One spelling for each symbol: `BRK.B` is `BRK-B`, and a crypto always has the pair with EUR. */
@@ -196,7 +202,7 @@ export function heldShares(market: LiveMarket): Record<string, Partial<Record<Br
 
 interface Holding {
   symbol: string; category: string; fromCsv: boolean;
-  shares: number; invested: number; priceEur: number; priceUsd: number;
+  shares: number; invested: number; priceEur: number; priceUsd: number; type?: string;
 }
 
 export function evaluateLive(
@@ -223,7 +229,7 @@ export function evaluateLive(
     add(key.csv(part), {
       symbol: part.symbol, category: part.category, fromCsv: true, shares: part.shares,
       invested: part.investedEur + (part.investedUsd ? part.investedUsd * usd : 0),
-      ...priced(quote?.price, quote?.currency),
+      type: quote?.type, ...priced(quote?.price, quote?.currency),
     });
   }
   for (const snapshot of snapshots) {
@@ -234,7 +240,7 @@ export function evaluateLive(
       const broker = priced(position.price?.value, position.price?.currency);
       const [first, second] = position.priceSource === 'broker' ? [broker, market] : [market, broker];
       add(key.position(snapshot.broker, position), {
-        symbol: position.isin ? tickers.get(position.isin) ?? position.symbol : position.symbol,
+        symbol: yahooSymbol(position, tickers), type: quote?.type,
         category: position.category, fromCsv: false, shares: position.shares,
         invested: position.invested === null ? NaN : position.invested * rate(position.currency),
         ...(Number.isFinite(first.priceEur) ? first : second),
@@ -258,7 +264,7 @@ export function evaluateLive(
     const gain = value - invested;
     const cost = shares ? invested / shares : 0;
     return {
-      symbol: main.symbol, category: main.category, invested: known(invested), value: known(value), shares,
+      symbol: main.symbol, category: instrumentCategory(main.category, holdings.map((holding) => holding.type)), invested: known(invested), value: known(value), shares,
       priceUsd: known(priceUsd), priceEur: known(priceEur), costUsd: known(cost / usd), costEur: known(cost),
       gain: known(gain), gainPct: invested === 0 ? 0 : known((gain / Math.abs(invested)) * 100),
     };

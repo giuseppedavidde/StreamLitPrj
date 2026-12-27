@@ -201,7 +201,8 @@ export function updateTotals(table: CsvTable): void {
   }
 }
 
-export interface Quote { price: number; currency: string; date?: string }
+/** `type` is the Yahoo instrument type, for example `ETF` or `EQUITY`. */
+export interface Quote { price: number; currency: string; date?: string; type?: string }
 export interface EvaluatedRow {
   symbol: string; category: string; invested: number | null; value: number | null; shares: number;
   priceUsd: number | null; priceEur: number | null; costUsd: number | null; costEur: number | null;

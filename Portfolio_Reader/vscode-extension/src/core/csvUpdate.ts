@@ -1,7 +1,9 @@
 /** Plan of the global CSV from the live portfolio. Pure functions: the caller shows the plan and writes it. */
 import type { Assignments, BrokerId, BrokerPosition, Owner } from '../brokers/types';
 import type { CsvTable } from './csv';
-import { allocate, canonical, columnBroker, keys, remainingParts, type LiveMarket } from './live';
+import {
+  allocate, canonical, columnBroker, instrumentCategory, keys, remainingParts, yahooSymbol, type LiveMarket,
+} from './live';
 import { rowParts, symbolColumn, updateTotals, writeRow, type CsvPart, type Holding, type RowContent } from './portfolio';
 import { partKey, shareTolerance } from './split';
 
@@ -104,7 +106,7 @@ export function planCsvUpdate(source: CsvTable, market: LiveMarket, assignments:
         continue;
       }
       const id = key.position(broker, position);
-      const text = canonical(tickers.get(position.isin ?? position.symbol) ?? position.symbol, position.category);
+      const text = canonical(yahooSymbol(position, tickers), position.category);
       if (!csvIds.has(id)) loose.push({ broker, symbol: text });
       if (!(position.shares > 0)) {
         short.add(`${broker}|${id}`);
@@ -250,7 +252,7 @@ export function planCsvUpdate(source: CsvTable, market: LiveMarket, assignments:
     const first = item.held.values().next().value;
     if (item.rows.length > 0 || !first) continue;
     const { position } = first;
-    const symbol = canonical(tickers.get(position.isin ?? position.symbol) ?? position.symbol, position.category);
+    const symbol = canonical(yahooSymbol(position, tickers), position.category);
     const twin = waiting.find((row) => base(row.symbol) === base(symbol));
     let reason: string | null;
     if (ISIN.test(symbol)) {
@@ -272,7 +274,8 @@ export function planCsvUpdate(source: CsvTable, market: LiveMarket, assignments:
     const cells = table.columns.map(() => '');
     const columnOf = (name: string): number => table.columns.findIndex((column) => column.trim().toLowerCase() === name);
     cells[symbolColumn(table)] = symbol;
-    for (const [name, value] of [['name', position.name], ['category', position.category]] as const) {
+    const category = instrumentCategory(position.category, [market.quotes.get(yahooSymbol(position, tickers))?.type]);
+    for (const [name, value] of [['name', position.name], ['category', category]] as const) {
       if (columnOf(name) >= 0) cells[columnOf(name)] = value;
     }
     table.rows.push(cells);

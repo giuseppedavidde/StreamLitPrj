@@ -121,7 +121,7 @@ export async function refresh(
     const used = quote ?? old.quotes.get(symbol);
     if (!used) continue;
     if (!quote) stale.push(symbol);
-    quotes.push([symbol, { price: used.price, currency: used.currency, date: used.date }]);
+    quotes.push([symbol, { price: used.price, currency: used.currency, date: used.date, type: used.type }]);
   }
   if (fresh === 0 && !results.some((entry) => entry !== null && entry.error === null)) {
     throw new Error('Nessun dato aggiornato.');

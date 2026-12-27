@@ -29,7 +29,7 @@ export function buildWebState(input: {
     excluded: [...input.excluded],
     aliases: Object.fromEntries(Object.entries(market.aliases)),
     market: {
-      quotes: [...market.quotes].map(([symbol, { price, currency, date }]) => [symbol, { price, currency, date }]),
+      quotes: [...market.quotes].map(([symbol, { price, currency, date, type }]) => [symbol, { price, currency, date, type }]),
       rates: Object.fromEntries(Object.entries(market.rates)),
       tickers: [...market.tickers],
     },
