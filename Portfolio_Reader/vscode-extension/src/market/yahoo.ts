@@ -8,7 +8,7 @@ const CONCURRENCY = 5;
 const ISIN = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 
 interface ChartResult {
-  meta?: { currency?: string; exchangeTimezoneName?: string };
+  meta?: { currency?: string; exchangeTimezoneName?: string; instrumentType?: string };
   timestamp?: number[];
   indicators?: { quote?: { close?: (number | null)[]; volume?: (number | null)[] }[]; adjclose?: { adjclose?: (number | null)[] }[] };
 }
@@ -83,7 +83,8 @@ export class YahooClient {
     const last = toBars(result).at(-1);
     const currency = result.meta?.currency;
     if (!last || !currency) throw new Error(`Nessun prezzo per ${symbol}`);
-    const quote = { price: last.close, currency, date: last.date };
+    const type = result.meta?.instrumentType;
+    const quote = { price: last.close, currency, date: last.date, ...(type ? { type } : {}) };
     this.quotes.set(symbol, { at: this.now(), quote });
     return quote;
   }

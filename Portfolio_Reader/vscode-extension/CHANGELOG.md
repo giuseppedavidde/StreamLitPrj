@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.3
+
+- An ETF that a broker calls `Stock` (Flatex) is in the category ETF. The type comes from Yahoo.
+- A broker symbol such as `FWRA.MI` stays. The app no longer replaces it with another exchange of the same ISIN.
+- `BRK.B` gets its price from Yahoo.
+- `SP5A.MI` of the CSV and `IE000XZSV718` are one instrument (default of `instrumentAliases`).
+
 ## 0.4.2
 
 - An import preview uses `transfer-costs.csv`. A new full export needs no change of the file.
