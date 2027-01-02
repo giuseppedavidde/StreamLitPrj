@@ -233,6 +233,8 @@ npx @vscode/vsce ls # inspect the package contents
 npm run preview     # writes dist-preview/index.html with synthetic data; open with ?theme=dark or ?theme=light
 node scripts/webview-smoke.mjs  # jsdom smoke test of the webview (needs npm run build)
 npm run smoke:host             # mock VS Code host: activation, DB seed, save, targets, merchant map
+npm run package                # all checks, then a verified VSIX of the committed files
+npm run release                # the same on a clean main, then push and GitHub release (-- --dry-run: no push, no VSIX)
 ```
 
 The backend smoke test bundles and runs the SQLite + PDF code paths against the

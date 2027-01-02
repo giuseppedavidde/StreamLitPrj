@@ -17,7 +17,7 @@ Live portfolio across IBKR (Mexem), Bitpanda, eToro, Trade Republic and Flatex, 
 ```bash
 npm install
 npm run package
-code --install-extension ../portfolio-reader-0.6.1.vsix
+code --install-extension ../portfolio-reader-<version>-<commit>.vsix
 ```
 
 Click the **Portfolio Reader** icon in the activity bar: the app opens in an editor tab at full width. The extension looks for `My_Portfolio.csv` in the workspace folder and in `Portfolio_Reader/`. Use **Apri CSV** to select another file.
@@ -231,8 +231,8 @@ npm run smoke:host
 npm run smoke:web    # builds dist-web/ and tests it with a synthetic GitHub
 npm run smoke:cloud  # builds dist-cloud/ and tests the job of the GitHub Action
 npm run preview      # dist-preview/index.html with synthetic data
-npm run package      # all checks, then a verified VSIX. A failed check makes no VSIX
-npm run release      # the same on a clean main, then push and GitHub release (-- --dry-run: no push)
+npm run package      # all checks, then a verified VSIX of the committed files
+npm run release      # the same on a clean main, then push and GitHub release (-- --dry-run: no push, no VSIX)
 ```
 
 ## Limits

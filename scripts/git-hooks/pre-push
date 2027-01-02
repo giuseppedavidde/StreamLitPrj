@@ -1,0 +1,4 @@
+#!/bin/sh
+# Guard of main and of private files. See CLAUDE.md.
+top=$(git rev-parse --show-toplevel) || exit 1
+exec node "$top/scripts/release.mjs" hook "$1"

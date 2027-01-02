@@ -1,0 +1,34 @@
+name: Checks
+
+on:
+  push:
+    paths:
+      - 'Budget_App/**'
+      - 'Portfolio_Reader/**'
+      - 'scripts/**'
+      - 'package.json'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            Budget_App/vscode-extension/package-lock.json
+            Portfolio_Reader/vscode-extension/package-lock.json
+      - name: Get VS Code and a virtual display
+        run: |
+          curl -fsSL --retry 4 'https://update.code.visualstudio.com/latest/linux-x64/stable' | tar -xz -C "$RUNNER_TEMP"
+          echo "VSCODE_BIN=$RUNNER_TEMP/VSCode-linux-x64/code" >> "$GITHUB_ENV"
+          command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y xvfb; }
+      - run: npm run check

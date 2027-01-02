@@ -1,0 +1,13 @@
+{
+  "name": "vscode-extensions-release",
+  "private": true,
+  "description": "Checks and releases of the VS Code extensions in this repository.",
+  "scripts": {
+    "validate": "node scripts/validate.mjs",
+    "test:scripts": "node --test \"scripts/test/*.test.mjs\"",
+    "check": "node scripts/check.mjs",
+    "check:fast": "node scripts/check.mjs --fast",
+    "release": "node scripts/release.mjs",
+    "hooks:install": "git config core.hooksPath scripts/git-hooks"
+  }
+}

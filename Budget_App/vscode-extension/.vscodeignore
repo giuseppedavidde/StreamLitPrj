@@ -20,3 +20,6 @@ dist/pdf.sandbox.mjs
 dist-web/**
 dist-preview/**
 web/**
+.claude/**
+.mcp.json
+dist/media/examples/**
