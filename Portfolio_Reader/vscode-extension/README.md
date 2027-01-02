@@ -17,7 +17,7 @@ Live portfolio across IBKR (Mexem), Bitpanda, eToro, Trade Republic and Flatex, 
 ```bash
 npm install
 npm run package
-code --install-extension ../portfolio-reader-0.6.0.vsix
+code --install-extension ../portfolio-reader-0.6.1.vsix
 ```
 
 Click the **Portfolio Reader** icon in the activity bar: the app opens in an editor tab at full width. The extension looks for `My_Portfolio.csv` in the workspace folder and in `Portfolio_Reader/`. Use **Apri CSV** to select another file.
@@ -60,7 +60,7 @@ A sync runs when the view opens, if the last one is older than 6 hours, and on *
 - A position with an unknown cost, an unknown ticker or a possible duplicate stays out, with a reason in the preview.
 - Options and short positions are only in the live view.
 - Old broker data is used as in the live view. The preview shows a warning.
-- The extension does not commit or push the CSV. **Commit** includes the CSV and its backup only if the CSV is in `Portfolio/` of the data repository. The exception is **Pubblica per il web**: it includes `My_Portfolio.csv` if the extension uses the file in the root of the data repository.
+- The extension does not commit or push by itself. **Commit** includes the CSV if it is `My_Portfolio.csv` in the root of the data repository, or a file in `Portfolio/`. **Pubblica per il web** also commits and pushes it.
 
 ## Data repository
 
@@ -85,7 +85,7 @@ Portfolio/local/summary.json
 - `local/summary.json` is a short summary (totals, categories, brokers, largest positions, options, missing data) for the AI assistant of Budget App. The extension writes it after each complete evaluation, and when Budget App asks for it. `Portfolio/local/` has a `.gitignore` with `*`: the file stays on this PC.
 - **Importa CSV** shows a preview. Nothing is written before **Conferma**. The original download does not change.
 - New exports in the downloads folder (last 30 days) appear on the Broker page.
-- At start the extension fetches and fast-forwards only. **Commit** saves only `Portfolio/`. **Push** sends all local commits of the branch. There is no force, reset, stash or rebase.
+- At start the extension fetches and fast-forwards only. **Commit** saves only `Portfolio/` and `My_Portfolio.csv`. **Push** sends all local commits of the branch. There is no force, reset, stash or rebase.
 - `snapshot.json` changes only if instruments, shares or cost change. **Pubblica per il web** also writes newer prices and dates.
 - **Pubblica per il web** is the exception to the manual **Commit** and **Push**: it commits and pushes itself.
 
@@ -231,7 +231,8 @@ npm run smoke:host
 npm run smoke:web    # builds dist-web/ and tests it with a synthetic GitHub
 npm run smoke:cloud  # builds dist-cloud/ and tests the job of the GitHub Action
 npm run preview      # dist-preview/index.html with synthetic data
-npm run package
+npm run package      # all checks, then a verified VSIX. A failed check makes no VSIX
+npm run release      # the same on a clean main, then push and GitHub release (-- --dry-run: no push)
 ```
 
 ## Limits

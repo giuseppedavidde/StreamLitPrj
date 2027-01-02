@@ -82,6 +82,14 @@ describe('DataRepo', () => {
     expect(await repo.status()).toMatchObject({ ahead: 0 });
   });
 
+  it('lists and commits the backup CSV of the root', async () => {
+    writeFileSync(join(one, 'My_Portfolio.csv'), 'a');
+    const repo = new DataRepo(one);
+    expect((await repo.status()).changes).toEqual(['My_Portfolio.csv']);
+    expect(await repo.commit('m')).toBe('Commit eseguito.');
+    expect(git(one, 'show', '--name-only', '--format=', 'HEAD').trim()).toBe('My_Portfolio.csv');
+  });
+
   it('commits an extra root file and no other one', async () => {
     writeFileSync(join(one, 'other'), 'private');
     writeFileSync(join(one, 'My_Portfolio.csv'), 'a');
