@@ -121,3 +121,7 @@
 
 - The Activity Bar icon opens the app in an editor tab at full width and closes the sidebar.
 - The button to import a bank statement moved to the title bar of the tab.
+
+## 0.11.1
+
+- Fix: the AI chat with the portfolio no longer fails because of the Claude safeguards. The prompt does not ask the model to write its reasoning.
