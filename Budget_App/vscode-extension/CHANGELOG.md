@@ -110,3 +110,9 @@
 - New card `🔎 Cosa è cambiato`: up to five short sentences about the selected month.
 - New money-flow (Sankey) chart in the card `🌊 Flusso del denaro`, for the selected month or the selected time window. The waterfall is the second tab.
 - New developer command `npm run preview`: the dashboard in a browser with synthetic data.
+
+## 0.10.0
+
+- The AI chat receives a short summary of the investment portfolio from Portfolio Reader (0.5.0 or later).
+- New checkbox in the chat page and new setting `budgetApp.portfolio.enabled` (default `true`).
+- The chat page shows the date of the portfolio data, and a warning if the data is old or missing.

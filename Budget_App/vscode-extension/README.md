@@ -61,6 +61,12 @@ Plotly is bundled in `dist/media/plotly.min.js`.
 - The same data-context system prompt used by the Streamlit app (CSV of all months,
   “Thinking:” instructions, Italian answer).
 - Works with OpenCode Go, Gemini, Groq, Ollama, OpenRouter, Puter, LlamaCpp and Claude Code (Claude subscription).
+- Investment portfolio (with Portfolio Reader 0.5.0 or later):
+  - Data: totals, categories, brokers, the largest positions, open options and missing data. No keys and no account numbers.
+  - Source: `Portfolio/local/summary.json` in the local clone of `Data_for_Analysis`. The extension finds the clone like Portfolio Reader does (`portfolioReader.dataRepoPath`, else a sibling of the workspace or of the portfolio CSV).
+  - Refresh: before a chat message, if the file is missing or older than 6 hours, the extension asks Portfolio Reader to write it again. It waits up to 20 seconds and tries at most every 10 minutes.
+  - Control: the checkbox `Includi il portafoglio investimenti` in the chat page.
+  - Data older than 7 days: the page and the AI give a warning. Missing or unreadable data: the chat works without it, and the AI is told that the data is not available.
 
 ### Cloud sync (optional)
 - GitHub Contents API backup/restore through `GITHUB_TOKEN`.
@@ -165,6 +171,7 @@ The setting `budgetApp.claudeCode.path` sets the CLI path.
 - Nothing is written into `settings.json` except non-secret configuration.
 - `.env`, `budget.db` and real data are git-ignored. Use `.env.example` as a template.
 - The webview has a nonce-based CSP and no network access (`connect-src 'none'`).
+- With `budgetApp.portfolio.enabled`, the portfolio summary goes to the selected AI provider with each chat message. The web app does not use it.
 
 ## Installation (development)
 
@@ -189,6 +196,7 @@ Then press `F5` in VS Code (Extension Development Host) or install the packaged 
 | `budgetApp.defaultProvider` | `"opencode"` | default AI provider (`opencode`, `gemini`, `groq`, `ollama`, `openrouter`, `puter`, `llamacpp`, `claudecode`) |
 | `budgetApp.defaultModel` | `"deepseek-v4-pro"` | default model |
 | `budgetApp.claudeCode.path` | `"claude"` | path of the Claude Code CLI used by `claudecode` |
+| `budgetApp.portfolio.enabled` | `true` | send the Portfolio Reader summary to the AI provider with each chat message |
 | `budgetApp.cloud.enabled` | `true` | enable GitHub sync |
 | `budgetApp.cloud.repo` | `"giuseppedavidde/Data_for_Analysis"` | `owner/repo` (private repository: a GitHub token is required) |
 | `budgetApp.cloud.branch` | `"main"` | branch |

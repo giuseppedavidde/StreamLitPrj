@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataRepo, findDataRepo } from '../src/git/dataRepo';
+import { writeSummaryFile } from '../src/importers/store';
 
 beforeAll(() => {
   vi.stubEnv('GIT_CONFIG_GLOBAL', '/dev/null');
@@ -55,6 +56,16 @@ describe('DataRepo', () => {
     // A portfolio CSV inside the clone is enough.
     expect(await findDataRepo('', [join(one, 'My_Portfolio.csv')])).toBe(one);
     expect(await findDataRepo('', [join(base, 'none')])).toBeNull();
+  });
+
+  it('keeps the summary file out of git', async () => {
+    mkdirSync(join(one, 'Portfolio'), { recursive: true });
+    const repo = new DataRepo(one);
+    writeSummaryFile(one, '{}\n');
+    expect((await repo.status()).changes).toEqual([]);
+    expect(await repo.commit('m')).toBe('Niente da salvare.');
+    writeSummaryFile(one, '{"a":1}\n');
+    expect(readFileSync(join(one, 'Portfolio', 'local', 'summary.json'), 'utf8')).toBe('{"a":1}\n');
   });
 
   it('commits only Portfolio and pushes', async () => {

@@ -34,6 +34,7 @@ File gestiti dall'estensione Portfolio Reader.
 - \`flatex/transfer-costs.csv\` (facoltativo, scritto a mano): costo in EUR dei titoli arrivati da un'altra banca. Colonne \`ISIN;Shares;Invested (EUR)\`, punto decimale.
 - \`ibkr/\`, \`bitpanda/\`, \`etoro/\`: ultima fotografia delle posizioni (\`snapshot.json\`).
 - \`web/state.json\`: prezzi e impostazioni per la web app, senza chiavi.
+- \`local/summary.json\`: riepilogo per l'assistente AI di Budget App. Resta su questo PC, fuori da git.
 `;
 
 /** Path under Portfolio/. A symbolic link or a path outside of Portfolio/ is an error. */
@@ -150,6 +151,13 @@ export function writeSnapshot(root: string, snapshot: BrokerSnapshot, refresh = 
 export function writeWebState(root: string, text: string): void {
   ensureReadme(root);
   writeAtomic(safePath(root, 'web', 'state.json'), text);
+}
+
+/** `Portfolio/local/` ignores itself in git: the summary stays on this PC and makes no git noise. */
+export function writeSummaryFile(root: string, text: string): void {
+  const ignore = safePath(root, 'local', '.gitignore');
+  if (!existsSync(ignore)) writeAtomic(ignore, '*\n');
+  writeAtomic(safePath(root, 'local', 'summary.json'), text);
 }
 
 export function removeSnapshot(root: string, broker: BrokerId): void {

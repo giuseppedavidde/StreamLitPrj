@@ -70,6 +70,7 @@ const payload = {
     csvPath: 'budget_database.csv',
     tokenSet: false,
   },
+  portfolio: { enabled: true, status: 'ok', generatedAt: '2026-01-05T10:00:00.000Z' },
   defaultTimeWindow: '12',
   chat: [],
   extensionVersion: '0.1.0',
@@ -242,7 +243,17 @@ if (saveMessage.rows.length !== 1) throw new Error(`saveImport rows: ${saveMessa
 
 clickNav('Assistant AI');
 if (!bodyText().includes('Financial Assistant')) throw new Error('Chat did not render');
+const portfolioStatus = () => window.document.getElementById('portfolio-status')?.textContent ?? '';
+if (!portfolioStatus().startsWith('✅ Dati del ')) throw new Error(`portfolio status: ${portfolioStatus()}`);
 const input = window.document.getElementById('chat-input');
+input.value = 'testo non inviato';
+send({ type: 'portfolioState', state: { enabled: true, status: 'missing', generatedAt: null } });
+if (!portfolioStatus().includes('Dati non trovati')) throw new Error(`portfolio status: ${portfolioStatus()}`);
+if (window.document.getElementById('chat-input')?.value !== 'testo non inviato') throw new Error('chat input was cleared');
+window.document.getElementById('portfolio-toggle').click();
+if (!posted.some((message) => message.type === 'setPortfolioEnabled' && message.enabled === false)) {
+  throw new Error('setPortfolioEnabled not posted');
+}
 input.value = 'Analizza i miei mesi';
 const sendButton = [...window.document.querySelectorAll('button')].find(
   (node) => node.textContent === 'Invia',

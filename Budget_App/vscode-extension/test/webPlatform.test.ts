@@ -97,3 +97,9 @@ describe('createWebPlatform', () => {
     expect(web.cloudUserAgent).toBe('');
   });
 });
+
+describe('web platform portfolio', () => {
+  it('has no portfolio summary', async () => {
+    expect(await platform().readPortfolioSummary(true)).toBeNull();
+  });
+});

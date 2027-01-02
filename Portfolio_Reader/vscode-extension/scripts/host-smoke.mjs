@@ -226,7 +226,7 @@ try {
   const extension = await import('../dist/extension.js');
   extension.activate(context);
 
-  for (const name of ['openDashboard', 'addTransaction', 'openChat']) {
+  for (const name of ['openDashboard', 'addTransaction', 'openChat', 'refreshSummary']) {
     if (!commands.has(`portfolioReader.${name}`)) throw new Error(`${name} command missing`);
   }
   if (!viewProvider) throw new Error('webview view provider missing');
@@ -368,6 +368,18 @@ try {
   for (const path of ['Portfolio/web/state.json', 'Portfolio/ibkr/snapshot.json']) {
     if (!published.includes(path)) throw new Error(`not published: ${path} ${last('toast')?.message}`);
   }
+  // Summary for Budget App: the internal command writes it, git never publishes it.
+  const summaryPath = join(dataRepo, 'Portfolio', 'local', 'summary.json');
+  rmSync(summaryPath, { force: true });
+  await commands.get('portfolioReader.refreshSummary')();
+  if (!existsSync(summaryPath)) throw new Error('summary not written');
+  const summaryText = readFileSync(summaryPath, 'utf8');
+  const summary = JSON.parse(summaryText);
+  if (summary.schema !== 'portfolio-summary' || summary.options.length !== 1) throw new Error(`summary wrong: ${summaryText}`);
+  for (const secret of [BITPANDA_KEY, 'synthetic-flex-token', storage]) {
+    if (summaryText.includes(secret)) throw new Error(`the summary contains: ${secret}`);
+  }
+  if (published.includes('Portfolio/local')) throw new Error('the summary is published');
   const state = execFileSync('git', ['-C', remote, 'show', 'main:Portfolio/web/state.json']).toString();
   if (typeof JSON.parse(state).depositCosts !== 'object') throw new Error('the state file has no depositCosts');
   for (const secret of [BITPANDA_KEY, 'synthetic-flex-token', storage]) {

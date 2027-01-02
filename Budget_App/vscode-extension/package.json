@@ -2,7 +2,7 @@
   "name": "budget-app-manager",
   "displayName": "Budget App Manager",
   "description": "Dashboard, monthly budget editor, AI bank-statement import and AI assistant for personal finances.",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "publisher": "local",
   "license": "MIT",
   "private": true,
@@ -121,6 +121,11 @@
           "default": "claude",
           "scope": "machine-overridable",
           "description": "Path of the Claude Code CLI used by the claudecode provider (Claude subscription, no API key)."
+        },
+        "budgetApp.portfolio.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Send a summary of the Portfolio Reader portfolio to the selected AI provider with each chat message."
         },
         "budgetApp.cloud.enabled": {
           "type": "boolean",

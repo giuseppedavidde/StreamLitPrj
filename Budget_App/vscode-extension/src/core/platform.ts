@@ -36,6 +36,8 @@ export interface Platform {
   openDb(): Promise<BudgetDb>;
   localCsvSeeds(dbLocation: string): Promise<Array<{ label: string; content: Uint8Array }>>;
   loadMerchantSeed(): Promise<unknown>;
+  /** Text of the Portfolio Reader summary, or null. `refresh` permits an update of an old file first. */
+  readPortfolioSummary(refresh: boolean): Promise<string | null>;
   getConfig<T>(key: string): T | undefined;
   updateConfig(key: string, value: unknown): Promise<void>;
   getState<T>(key: string): T | undefined;

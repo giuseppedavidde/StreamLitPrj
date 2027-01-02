@@ -1,0 +1,25 @@
+{
+  "schema": "portfolio-summary",
+  "version": 1,
+  "generatedAt": "2026-01-05T10:00:00.000Z",
+  "currency": "EUR",
+  "pricesDate": "2026-01-02",
+  "cashIncluded": false,
+  "totals": { "value": 1230, "invested": 350, "gain": 380, "gainPct": 30.4, "positions": 3, "openOptions": 1 },
+  "categories": [
+    { "name": "Crypto", "value": 500, "gain": null },
+    { "name": "ETF", "value": 1000, "gain": 200 }
+  ],
+  "brokers": [
+    { "name": "IBKR (Mexem)", "value": 730, "asOf": "2026-01-02", "stale": false, "syncError": false }
+  ],
+  "otherValue": 500,
+  "topPositions": [
+    { "symbol": "AAA", "category": "ETF", "value": 1000, "gain": 200, "gainPct": 25, "weightPct": 66.67 },
+    { "symbol": "BTC-EUR", "category": "Crypto", "value": 500, "gain": null, "gainPct": null, "weightPct": 33.33 }
+  ],
+  "options": [
+    { "underlying": "ZZZ", "right": "call", "strike": 30, "expiry": "2099-01-15", "contracts": -2, "multiplier": 100, "value": -270, "gain": 180 }
+  ],
+  "gaps": { "missingPrice": ["NOP"], "missingCost": ["BTC-EUR"], "usdRateMissing": false, "issues": 0, "skipped": 1 }
+}

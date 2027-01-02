@@ -110,6 +110,9 @@ export function createWebPlatform(options: WebPlatformOptions): Platform {
       return [];
     },
     loadMerchantSeed,
+    async readPortfolioSummary() {
+      return null;
+    },
     getConfig<T>(key: string): T | undefined {
       const stored = readJson(`budgetApp.config.${key}`);
       return (stored !== undefined ? stored : WEB_CONFIG_DEFAULTS[key]) as T | undefined;

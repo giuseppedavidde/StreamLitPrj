@@ -7,6 +7,7 @@ import type {
   ImportResultPayload,
   MerchantEntry,
   MonthlyRow,
+  PortfolioAiState,
   ProviderType,
   TimeWindow,
   TransactionRecord,
@@ -23,6 +24,7 @@ export interface UiState {
   transactions: TransactionRecord[];
   ai: AiConfigState;
   cloud: CloudConfig;
+  portfolio: PortfolioAiState;
   chat: ChatMessage[];
   defaultWindow: TimeWindow;
   page: Page;
