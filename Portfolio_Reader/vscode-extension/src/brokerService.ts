@@ -11,15 +11,17 @@ import {
   BROKER_IDS, type ApiAdapter, type Assignments, type BrokerDeps, type BrokerId, type BrokerSnapshot, type Openings,
 } from './brokers/types';
 import { AUTO_BRANCH, AUTO_PATH, autoInfo, parseAutoState, type AutoInfo } from './core/autoState';
+import type { CsvTable } from './core/csv';
 import type { LiveMarket } from './core/live';
+import { buildPortfolioSummary } from './core/portfolioSummary';
 import { groupParts, normalizeSplit } from './core/split';
-import { brokersState, HOUR, withoutExcluded } from './core/view';
+import { analyse, brokersState, HOUR, withoutExcluded } from './core/view';
 import { buildWebState } from './core/webState';
 import { DataRepo, findDataRepo, MISSING_CLONE } from './git/dataRepo';
 import { detect, type Format } from './importers/index';
 import {
   costBasis,
-  load, preview, readSnapshot, removeSnapshot, savePreview, writeSnapshot, writeWebState, type PreviewPlan,
+  load, preview, readSnapshot, removeSnapshot, savePreview, writeSnapshot, writeSummaryFile, writeWebState, type PreviewPlan,
 } from './importers/store';
 import type { BrokersState, CsvLocation, HostMessage, PortfolioView, WebviewMessage } from './types';
 
@@ -193,6 +195,32 @@ export class BrokerService {
       auto,
     });
     this.hooks.send({ type: 'brokers', state });
+  }
+
+  /** The summary for Budget App, always from the live view. An error goes to the log only. */
+  async writeSummary(table: CsvTable, market: LiveMarket): Promise<void> {
+    try {
+      const repo = await this.writableRepo();
+      // Without prices, the older file is better.
+      if (!repo || market.quotes.size === 0) return;
+      const assignments = this.assignments();
+      const { rows, options } = analyse(table, market, assignments, true);
+      const state = brokersState({
+        view: 'live', snapshots: market.snapshots, market, assignments,
+        configured: new Set(), syncing: new Set(),
+        errors: { ...this.importErrors, ...Object.fromEntries(this.errors) },
+        git: { path: null, problem: null, branch: null, ahead: 0, behind: 0, changes: [], otherChanges: 0 },
+        found: [], preview: null, auto: null,
+      });
+      const dates = [...market.quotes.values()].flatMap((quote) => (quote.date ? [quote.date] : [])).sort();
+      const summary = buildPortfolioSummary({
+        now: new Date(), rows, options, cards: state.brokers, csvValue: state.csvValue,
+        usdRateMissing: !('USD' in market.rates), pricesDate: dates.at(-1) ?? null,
+      });
+      if (summary) writeSummaryFile(repo, `${JSON.stringify(summary, null, 2)}\n`);
+    } catch (error) {
+      this.output.appendLine(`[riepilogo] ${(error as Error).message}`);
+    }
   }
 
   /** Only for the display: the PC gets its own live data. */

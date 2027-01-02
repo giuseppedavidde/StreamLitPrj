@@ -1,4 +1,4 @@
-import type { ChatMessage } from '../types';
+import type { ChatMessage, PortfolioAiState } from '../types';
 import { el, markdownToHtml, clear } from './dom';
 import type { UiContext } from './context';
 
@@ -28,6 +28,24 @@ export function renderChat(root: HTMLElement, ctx: UiContext): void {
     );
   }
 
+  const portfolioToggle = el('input', { attrs: { type: 'checkbox', id: 'portfolio-toggle' } }) as HTMLInputElement;
+  portfolioToggle.addEventListener('change', () => {
+    ctx.post({ type: 'setPortfolioEnabled', enabled: portfolioToggle.checked });
+  });
+  root.append(
+    el('div', {}, [
+      el('label', { className: 'toggle' }, [
+        portfolioToggle,
+        el('span', { text: 'Includi il portafoglio investimenti (Portfolio Reader)' }),
+      ]),
+      el('div', { attrs: { id: 'portfolio-status' } }),
+      el('p', {
+        className: 'hint',
+        text: 'Se attivo, un riepilogo (totali, categorie, broker, posizioni maggiori, opzioni) va al provider AI scelto insieme al budget.',
+      }),
+    ]),
+  );
+
   const chatCard = el('section', { className: 'card chat-card' });
   const messagesBox = el('div', { className: 'chat-messages', attrs: { id: 'chat-messages' } });
   const allMessages: ChatMessage[] = [...state.chat];
@@ -38,7 +56,7 @@ export function renderChat(root: HTMLElement, ctx: UiContext): void {
     messagesBox.append(
       el('div', { className: 'chat-empty' }, [
         el('div', { className: 'drop-icon', text: '🤖' }),
-        el('p', { text: 'Nessun messaggio. Prova: "Analizza i miei ultimi 6 mesi e suggerisci dove tagliare le spese."' }),
+        el('p', { text: 'Nessun messaggio. Prova: "Considerando budget e portafoglio, quanto posso investire ogni mese?"' }),
       ]),
     );
   }
@@ -104,6 +122,7 @@ export function renderChat(root: HTMLElement, ctx: UiContext): void {
     el('div', { className: 'chat-compose' }, [input, send, clearButton]),
   );
   root.append(chatCard);
+  updatePortfolioStatus(state.portfolio);
 
   requestAnimationFrame(() => {
     const box = document.getElementById('chat-messages');
@@ -111,6 +130,22 @@ export function renderChat(root: HTMLElement, ctx: UiContext): void {
     const nextInput = document.getElementById('chat-input') as HTMLTextAreaElement | null;
     nextInput?.focus();
   });
+}
+
+export function updatePortfolioStatus(portfolio: PortfolioAiState): void {
+  const toggle = document.getElementById('portfolio-toggle') as HTMLInputElement | null;
+  const status = document.getElementById('portfolio-status');
+  if (!toggle || !status) return;
+  const date = portfolio.generatedAt ? new Date(portfolio.generatedAt).toLocaleString('it-IT') : '';
+  const views: Record<PortfolioAiState['status'], [string, string]> = {
+    off: ['status-line', 'Portafoglio non condiviso con l\'AI.'],
+    ok: ['status-line ok', `✅ Dati del ${date}`],
+    old: ['status-line warn', `⚠️ Dati vecchi, del ${date}. Apri Portfolio Reader per aggiornarli.`],
+    missing: ['status-line warn', '⚠️ Dati non trovati. Al prossimo messaggio provo ad aggiornarli; se restano assenti, apri Portfolio Reader (0.5.0 o successivo).'],
+    invalid: ['status-line warn', '⚠️ Formato dei dati non riconosciuto: aggiorna Budget App e Portfolio Reader.'],
+  };
+  toggle.checked = portfolio.enabled;
+  [status.className, status.textContent] = views[portfolio.status];
 }
 
 export function updateChatStreaming(text: string): void {

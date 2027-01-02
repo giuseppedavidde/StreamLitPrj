@@ -117,6 +117,11 @@
           "scope": "machine-overridable",
           "description": "Path of the Claude Code CLI used by the claudecode provider (Claude subscription, no API key)."
         },
+        "budgetApp.portfolio.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Send a summary of the Portfolio Reader portfolio to the selected AI provider with each chat message."
+        },
         "budgetApp.cloud.enabled": {
           "type": "boolean",
           "default": true,

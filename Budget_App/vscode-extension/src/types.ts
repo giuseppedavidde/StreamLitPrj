@@ -266,6 +266,13 @@ export interface CloudConfig {
   tokenSet: boolean;
 }
 
+/** Portfolio data for the AI chat. */
+export interface PortfolioAiState {
+  enabled: boolean;
+  status: 'off' | 'ok' | 'old' | 'missing' | 'invalid';
+  generatedAt: string | null;
+}
+
 export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
@@ -386,6 +393,7 @@ export interface InitialState {
   platform?: 'vscode' | 'web';
   providers?: ProviderType[];
   features?: { chat: boolean };
+  portfolio?: PortfolioAiState;
 }
 
 export type ToastLevel = 'info' | 'warn' | 'error' | 'success';
@@ -405,6 +413,7 @@ export type HostMessage =
   | { type: 'chatHistory'; messages: ChatMessage[] }
   | { type: 'merchantMap'; entries: MerchantEntry[]; categories: string[]; count: number }
   | { type: 'cloudState'; state: CloudConfig; status: string }
+  | { type: 'portfolioState'; state: PortfolioAiState }
   | { type: 'cloudResult'; action: string; ok: boolean; message: string }
   | { type: 'navigate'; page: 'dashboard' | 'data' | 'month' | 'chat' }
   | { type: 'toast'; level: ToastLevel; message: string }
@@ -434,6 +443,7 @@ export type WebviewMessage =
   | { type: 'clearApiKey'; provider: ProviderType }
   | { type: 'chatSend'; requestId: string; text: string }
   | { type: 'chatClear' }
+  | { type: 'setPortfolioEnabled'; enabled: boolean }
   | { type: 'setCloudEnabled'; enabled: boolean }
   | { type: 'setCloudConfig'; repo: string; branch: string; path: string; csvPath: string }
   | { type: 'setGithubToken'; token: string }

@@ -18,7 +18,7 @@ import {
   resetPendingImport,
   updateImportProgress,
 } from './manageMonth';
-import { renderChat, updateChatStreaming } from './chat';
+import { renderChat, updateChatStreaming, updatePortfolioStatus } from './chat';
 
 export function startUi(transport: UiTransport, options: UiOptions = {}): void {
   const persisted = transport.getState() ?? {};
@@ -68,6 +68,7 @@ export function startUi(transport: UiTransport, options: UiOptions = {}): void {
       csvPath: 'budget_database.csv',
       tokenSet: false,
     },
+    portfolio: { enabled: false, status: 'off', generatedAt: null },
     chat: [],
     defaultWindow: 12,
     page: initialPage(),
@@ -167,6 +168,7 @@ export function startUi(transport: UiTransport, options: UiOptions = {}): void {
         state.transactions = payload.transactions;
         state.ai = payload.ai;
         state.cloud = payload.cloud;
+        state.portfolio = payload.portfolio ?? { enabled: false, status: 'off', generatedAt: null };
         state.chat = payload.chat;
         state.defaultWindow = parseWindow(payload.defaultTimeWindow);
         state.version = payload.extensionVersion;
@@ -292,6 +294,11 @@ export function startUi(transport: UiTransport, options: UiOptions = {}): void {
         state.chat = message.messages;
         state.chatStreaming = null;
         if (state.page === 'chat') renderMain();
+        break;
+      case 'portfolioState':
+        // No renderMain: it would delete the text in the chat input.
+        state.portfolio = message.state;
+        updatePortfolioStatus(state.portfolio);
         break;
       case 'cloudState':
         state.cloud = message.state;

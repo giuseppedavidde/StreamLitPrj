@@ -14,6 +14,7 @@ function listFiles(dir: string): string[] {
 const FILES = [
   'src/core/budgetService.ts',
   'src/core/platform.ts',
+  'src/core/portfolioContext.ts',
   'src/db.ts',
   'src/cloud.ts',
   'src/metrics.ts',

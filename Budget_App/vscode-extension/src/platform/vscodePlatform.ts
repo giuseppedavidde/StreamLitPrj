@@ -12,6 +12,7 @@ import { resolveNodePdfAssets } from '../importer/pdfNode';
 import { utf8Encode } from '../util/bytes';
 import type { Platform } from '../core/platform';
 import { openFileDb, readJsonFile } from './fileDbStorage';
+import { createPortfolioReader, findPortfolioSummary } from './portfolioFile';
 
 export function createVscodePlatform(
   context: vscode.ExtensionContext,
@@ -28,6 +29,16 @@ export function createVscodePlatform(
   const claudeCodePath = (): string => config().get<string>('claudeCode.path')?.trim() || 'claude';
   const seedPath = (): string =>
     vscode.Uri.joinPath(context.extensionUri, 'media', 'merchant_seed.json').fsPath;
+
+  const readPortfolioSummary = createPortfolioReader({
+    locate: () => {
+      const portfolio = vscode.workspace.getConfiguration('portfolioReader');
+      const csv = portfolio.get<string>('csvPath')?.trim();
+      const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+      return findPortfolioSummary(portfolio.get<string>('dataRepoPath')?.trim() ?? '', csv ? [...folders, csv] : folders);
+    },
+    refresh: () => vscode.commands.executeCommand('portfolioReader.refreshSummary'),
+  });
 
   return {
     kind: 'vscode',
@@ -94,6 +105,7 @@ export function createVscodePlatform(
     async loadMerchantSeed(): Promise<unknown> {
       return readJsonFile(seedPath());
     },
+    readPortfolioSummary,
     getConfig<T>(key: string): T | undefined {
       return config().get<T>(key);
     },

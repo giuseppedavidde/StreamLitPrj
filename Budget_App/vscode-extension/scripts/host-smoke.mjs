@@ -1,11 +1,18 @@
 import Module from 'node:module';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const projectRoot = resolve('.');
 const storage = mkdtempSync(join(tmpdir(), 'budget-host-smoke-'));
 const workspace = mkdtempSync(join(tmpdir(), 'budget-host-ws-'));
+// Synthetic data repository with the contract fixture of Portfolio Reader.
+const dataRepo = mkdtempSync(join(tmpdir(), 'budget-host-data-'));
+mkdirSync(join(dataRepo, 'Portfolio', 'local'), { recursive: true });
+copyFileSync(
+  resolve('../../Portfolio_Reader/vscode-extension/test/portfolio-summary.v1.json'),
+  join(dataRepo, 'Portfolio', 'local', 'summary.json'),
+);
 const messages = [];
 const commands = new Map();
 let webviewReceive = null;
@@ -24,6 +31,7 @@ const config = {
   get(key) {
     const values = {
       dbPath: '',
+      dataRepoPath: dataRepo,
       defaultTimeWindow: '12',
       defaultProvider: 'opencode',
       defaultModel: 'deepseek-v4-pro',
@@ -205,6 +213,10 @@ try {
     throw new Error(`merchant seed not loaded: ${init.payload.dbInfo.merchantCount}`);
   }
 
+  if (init.payload.portfolio?.status !== 'old') {
+    throw new Error(`portfolio state wrong: ${JSON.stringify(init.payload.portfolio)}`);
+  }
+
   const row = {
     Year: 2025,
     MonthNum: 1,
@@ -284,4 +296,5 @@ try {
   Module._load = originalLoad;
   rmSync(storage, { recursive: true, force: true });
   rmSync(workspace, { recursive: true, force: true });
+  rmSync(dataRepo, { recursive: true, force: true });
 }

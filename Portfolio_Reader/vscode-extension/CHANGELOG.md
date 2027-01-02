@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- The extension writes `Portfolio/local/summary.json` for the AI assistant of Budget App. Git ignores this file.
+
 ## 0.4.3
 
 - An ETF that a broker calls `Stock` (Flatex) is in the category ETF. The type comes from Yahoo.

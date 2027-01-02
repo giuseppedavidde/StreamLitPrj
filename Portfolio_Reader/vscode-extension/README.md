@@ -17,7 +17,7 @@ Live portfolio across IBKR (Mexem), Bitpanda, eToro, Trade Republic and Flatex, 
 ```bash
 npm install
 npm run package
-code --install-extension ../portfolio-reader-0.4.0.vsix
+code --install-extension ../portfolio-reader-0.5.0.vsix
 ```
 
 Open the **Portfolio Reader** view in the activity bar. The extension looks for `My_Portfolio.csv` in the workspace folder and in `Portfolio_Reader/`. Use **Apri CSV** to select another file.
@@ -79,8 +79,10 @@ Portfolio/ibkr/snapshot.json
 Portfolio/bitpanda/snapshot.json
 Portfolio/etoro/snapshot.json
 Portfolio/web/state.json
+Portfolio/local/summary.json
 ```
 
+- `local/summary.json` is a short summary (totals, categories, brokers, largest positions, options, missing data) for the AI assistant of Budget App. The extension writes it after each complete evaluation, and when Budget App asks for it. `Portfolio/local/` has a `.gitignore` with `*`: the file stays on this PC.
 - **Importa CSV** shows a preview. Nothing is written before **Conferma**. The original download does not change.
 - New exports in the downloads folder (last 30 days) appear on the Broker page.
 - At start the extension fetches and fast-forwards only. **Commit** saves only `Portfolio/`. **Push** sends all local commits of the branch. There is no force, reset, stash or rebase.
@@ -214,6 +216,7 @@ Prices, exchange rates and history come from the Yahoo Finance endpoints that `y
 - Stored imports have no IBAN, card payments or account numbers. They do have your transactions and holdings: keep the data repository private.
 - Yahoo Finance receives the symbols, option contract symbols, ISIN codes, currencies and date ranges that you request. It does not receive quantities or amounts.
 - A chat question, the portfolio table and the options table go to the AI provider that you select.
+- Budget App can send the summary of `Portfolio/local/summary.json` to the AI provider that you select in Budget App. The setting `budgetApp.portfolio.enabled` controls this.
 - The webview has no network access.
 
 ## Development

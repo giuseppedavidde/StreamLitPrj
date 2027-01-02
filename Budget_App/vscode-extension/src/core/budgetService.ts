@@ -14,6 +14,7 @@ import {
   type ImportResultPayload,
   type ImportReviewRow,
   type MonthlyRow,
+  type PortfolioAiState,
   type ProviderType,
   type WebviewMessage,
 } from '../types';
@@ -34,6 +35,7 @@ import { toCsv } from '../importer/csv';
 import { sortDescending } from '../metrics';
 import { base64ToBytes } from '../util/bytes';
 import type { Platform } from './platform';
+import { isOld, parsePortfolioSummary, portfolioPrompt, type PortfolioSummary } from './portfolioContext';
 
 const TARGET_CATEGORIES: string[] = [
   ...INCOME_COLUMNS,
@@ -307,6 +309,10 @@ export class BudgetService {
           this.chatMessages = [];
           this.send({ type: 'chatHistory', messages: [] });
           break;
+        case 'setPortfolioEnabled':
+          await this.platform.updateConfig('portfolio.enabled', message.enabled === true);
+          this.send({ type: 'portfolioState', state: (await this.readPortfolio(true)).state });
+          break;
         case 'setCloudEnabled': {
           await this.platform.updateConfig('cloud.enabled', message.enabled);
           await this.sendCloudState();
@@ -388,6 +394,7 @@ export class BudgetService {
         transactions,
         ai,
         cloud,
+        portfolio: (await this.readPortfolio(false)).state,
         defaultTimeWindow: this.platform.getConfig<string>('defaultTimeWindow') ?? '12',
         chat: this.chatMessages,
         extensionVersion: this.platform.version,
@@ -616,7 +623,25 @@ export class BudgetService {
     this.toast('success', `Mappatura esportata (${entries.length} voci).`);
   }
 
-  private buildChatContext(rows: readonly MonthlyRow[]): string {
+  private async readPortfolio(refresh: boolean): Promise<{ state: PortfolioAiState; summary: PortfolioSummary | null }> {
+    const enabled = this.platform.features.chat && (this.platform.getConfig<boolean>('portfolio.enabled') ?? true);
+    const none = (status: PortfolioAiState['status']) => ({ state: { enabled, status, generatedAt: null }, summary: null });
+    if (!enabled) return none('off');
+    let text: string | null = null;
+    try {
+      text = await this.platform.readPortfolioSummary(refresh);
+    } catch (error) {
+      this.platform.log(`[portfolio] ${(error as Error).message}`);
+    }
+    if (text === null) return none('missing');
+    const summary = parsePortfolioSummary(text);
+    if (!summary) return none('invalid');
+    return {
+      state: { enabled, status: isOld(summary, new Date()) ? 'old' : 'ok', generatedAt: summary.generatedAt }, summary,
+    };
+  }
+
+  private buildChatContext(rows: readonly MonthlyRow[], portfolio: string): string {
     const csv = toCsv(
       BUDGET_COLUMNS,
       rows.map((row) => BUDGET_COLUMNS.map((column) =>
@@ -638,7 +663,7 @@ export class BudgetService {
                             [RISPOSTA FINALE QUI]
 
                             DATI CSV:
-                            ${csv}
+                            ${csv}${portfolio ? `\n\n${portfolio}` : ''}
                             `;
   }
 
@@ -655,7 +680,9 @@ export class BudgetService {
     try {
       const llm = await this.getLlm(true);
       if (!llm) throw new Error('AI non configurata.');
-      const system = this.buildChatContext(rows);
+      const { state, summary } = await this.readPortfolio(true);
+      this.send({ type: 'portfolioState', state });
+      const system = this.buildChatContext(rows, state.enabled ? portfolioPrompt(summary, new Date()) : '');
       let accumulator = '';
       for await (const chunk of llm.streamChat(system, text)) {
         accumulator += chunk;

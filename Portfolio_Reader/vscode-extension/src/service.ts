@@ -199,6 +199,7 @@ export class PortfolioService {
         loading: false,
         analysis: { rows, options, usdRateMissing: !('USD' in market.rates), updatedAt: new Date().toISOString() },
       });
+      await this.brokers.writeSummary(table, market);
     } catch (error) {
       if (sequence !== this.sequence) return;
       const message = (error as Error).message;
@@ -207,6 +208,15 @@ export class PortfolioService {
       this.publish({ ...next, error: message, loading: false, analysis: null });
     }
     await this.brokers.publish();
+  }
+
+  /** For Budget App: writes the summary file with current prices. No broker request and no change of the panel. */
+  async refreshSummary(): Promise<void> {
+    const snapshots = await this.brokers.liveData();
+    const path = this.csvPath();
+    if (!path && snapshots.length === 0) return;
+    const table: CsvTable = path ? readPortfolio(path) : { columns: ['Symbol', 'Category'], rows: [], eol: '\n', bom: false };
+    await this.brokers.writeSummary(table, await this.evaluate(table, snapshots));
   }
 
   /** Quotes, rates and ISIN tickers for the CSV symbols and the broker positions. */

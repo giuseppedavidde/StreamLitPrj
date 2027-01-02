@@ -45,6 +45,8 @@ export function activate(context: vscode.ExtensionContext): void {
       output.show();
       await service.brokers.showBitpandaTypes();
     }),
+    // Internal command: Budget App runs it before a chat.
+    vscode.commands.registerCommand('portfolioReader.refreshSummary', () => service.refreshSummary()),
   );
 
   const watched = ['csvPath', 'dataRepoPath', 'downloadsPath', 'instrumentAliases', 'brokerUrls', 'excludedInstruments'];
