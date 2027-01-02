@@ -17,7 +17,7 @@ import { buildPortfolioSummary } from './core/portfolioSummary';
 import { groupParts, normalizeSplit } from './core/split';
 import { analyse, brokersState, HOUR, withoutExcluded } from './core/view';
 import { buildWebState } from './core/webState';
-import { DataRepo, findDataRepo, MISSING_CLONE } from './git/dataRepo';
+import { BACKUP_CSV, DataRepo, findDataRepo, MISSING_CLONE } from './git/dataRepo';
 import { detect, type Format } from './importers/index';
 import {
   costBasis,
@@ -84,7 +84,7 @@ export class BrokerService {
     if (!repo) return 'local';
     const inside = relative(realpathSync(repo), realpathSync(path));
     if (inside.startsWith('..') || isAbsolute(inside)) return 'local';
-    return inside.startsWith(`Portfolio${sep}`) ? 'commit' : 'repo';
+    return inside.startsWith(`Portfolio${sep}`) || inside === BACKUP_CSV ? 'commit' : 'repo';
   }
 
   private openings(): Openings {

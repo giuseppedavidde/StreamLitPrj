@@ -4,6 +4,8 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const TIMEOUT_MS = 60_000;
+/** The backup CSV in the root of the data repository: the one file outside Portfolio/ that the commit takes. */
+export const BACKUP_CSV = 'My_Portfolio.csv';
 const CLONE = 'git clone https://github.com/giuseppedavidde/Data_for_Analysis.git';
 export const MISSING_CLONE = `Repository dati non trovato. Clonalo con: ${CLONE} (oppure usa "Scegli cartella").`;
 
@@ -14,7 +16,7 @@ export interface RepoStatus {
   branch: string | null;
   ahead: number;
   behind: number;
-  /** Changed files under Portfolio/. */
+  /** Changed files under Portfolio/, and the backup CSV. */
   changes: string[];
   otherChanges: number;
 }
@@ -102,7 +104,7 @@ async function readStatus(path: string | null): Promise<RepoStatus> {
     if (!entry) continue;
     const file = entry.slice(3);
     if (entry[0] === 'R' || entry[0] === 'C') i += 1; // the next entry is the old name
-    if (file.startsWith('Portfolio/')) result.changes.push(file);
+    if (file.startsWith('Portfolio/') || file === BACKUP_CSV) result.changes.push(file);
     else result.otherChanges += 1;
   }
   try {
@@ -159,7 +161,7 @@ export class DataRepo {
     });
   }
 
-  /** Commits only Portfolio/ and the `extra` paths: other staged files stay out. */
+  /** Commits only Portfolio/, the backup CSV and the `extra` paths: other staged files stay out. */
   commit(message: string, extra: readonly string[] = []): Promise<string> {
     return serial(async () => {
       const status = await readStatus(this.path);
@@ -169,7 +171,9 @@ export class DataRepo {
         && (await run(this.path!, ['status', '--porcelain=v1', '--', ...extra])) !== '');
       if (!changed) return 'Niente da salvare.';
       // Git rejects a path without files: Portfolio/ goes in only if it has changes.
-      const paths = [...(status.changes.length > 0 ? ['Portfolio'] : []), ...extra];
+      const paths = [...new Set([
+        ...status.changes.map((file) => (file === BACKUP_CSV ? BACKUP_CSV : 'Portfolio')), ...extra,
+      ])];
       await run(this.path!, ['add', '--', ...paths]);
       await run(this.path!, ['commit', '-m', message, '--', ...paths]);
       return 'Commit eseguito.';

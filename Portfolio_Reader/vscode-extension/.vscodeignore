@@ -24,3 +24,5 @@ dist-web/**
 dist-web-preview/**
 cloud/**
 dist-cloud/**
+.claude/**
+.mcp.json

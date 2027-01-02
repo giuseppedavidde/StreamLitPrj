@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- `npm run package` runs all the checks first and verifies the content of the VSIX. `npm run release` also publishes it.
+- **Commit** includes `My_Portfolio.csv` of the data repository. The list of changed files shows it.
+
 ## 0.6.0
 
 - The Activity Bar icon opens the app in an editor tab at full width and closes the sidebar.

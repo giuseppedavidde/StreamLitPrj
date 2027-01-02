@@ -2,7 +2,7 @@
   "name": "portfolio-reader",
   "displayName": "Portfolio Reader",
   "description": "Live portfolio across brokers, CSV backup, dashboard, stock analysis and AI assistant.",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "publisher": "local",
   "license": "MIT",
   "private": true,
@@ -215,7 +215,8 @@
     "preview:web": "npm run build:web && node scripts/web-preview.mjs && npx --yes http-server dist-web-preview -p 8080 -c-1",
     "build:cloud": "node esbuild.mjs --cloud",
     "smoke:cloud": "npm run build:cloud && node scripts/cloud-smoke.mjs",
-    "package": "vsce package --no-dependencies --allow-missing-repository --out ../portfolio-reader-0.6.0.vsix"
+    "package": "node scripts/release.mjs",
+    "release": "node scripts/release.mjs --publish"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

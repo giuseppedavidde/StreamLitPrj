@@ -223,7 +223,7 @@ function previewPanel(ctx: UiContext, preview: ImportPreview): HTMLElement {
 
 const KINDS = { new: 'Nuovo', changed: 'Modificato', sold: 'Venduto, azzerato' } as const;
 const LOCATIONS = {
-  commit: 'Il CSV è nel repository dati: dopo la scrittura usa Commit e Push. Il commit include anche la copia di backup.',
+  commit: 'Il CSV è nel repository dati: dopo la scrittura usa Commit e Push. La copia di backup resta sul PC, se il CSV è nella radice.',
   repo: 'Il CSV è nel repository dati ma fuori da Portfolio: il pulsante Commit non lo include.',
   local: 'Il CSV resta su questo PC: Commit e Push non lo includono.',
 } as const;
