@@ -38,6 +38,9 @@ const config = {
   async update() {},
 };
 
+let sidebarClosed = false;
+let panelsCreated = 0;
+
 const view = {
   title: 'Budget',
   description: undefined,
@@ -82,6 +85,19 @@ function resolveView() {
   viewProvider?.resolveWebviewView(view, { subscriptions: [] }, {});
 }
 
+const panel = {
+  webview: view.webview,
+  reveal() {},
+  onDidDispose(callback) {
+    panel.disposeCallback = callback;
+    return { dispose() {} };
+  },
+  dispose() {
+    disposed = true;
+    panel.disposeCallback?.();
+  },
+};
+
 const vscodeMock = {
   ViewColumn: { One: 1 },
   ConfigurationTarget: { Global: 1 },
@@ -91,6 +107,10 @@ const vscodeMock = {
     parse: (value) => uri(value),
   },
   window: {
+    createWebviewPanel: () => {
+      panelsCreated += 1;
+      return panel;
+    },
     createOutputChannel: () => ({ appendLine() {}, dispose() {} }),
     registerWebviewViewProvider: (id, provider) => {
       if (id !== 'budgetApp.dashboardView') throw new Error(`unexpected view id: ${id}`);
@@ -115,7 +135,7 @@ const vscodeMock = {
       return { dispose() {} };
     },
     async executeCommand(name) {
-      if (name === 'budgetApp.dashboardView.focus') resolveView();
+      if (name === 'workbench.action.closeSidebar') sidebarClosed = true;
       return undefined;
     },
   },
@@ -165,7 +185,11 @@ try {
   if (!commands.has('budget.openChat')) throw new Error('chat command missing');
   if (!viewProvider) throw new Error('webview view provider missing');
 
+  // A click on the Activity Bar icon resolves the view.
+  resolveView();
+  if (!sidebarClosed) throw new Error('sidebar not closed');
   await commands.get('budget.openDashboard')();
+  if (panelsCreated !== 1) throw new Error(`expected one tab, got ${panelsCreated}`);
   if (!view.webview.html.includes('webview.js')) throw new Error('webview HTML missing script');
   if (!view.webview.html.includes('nonce-')) throw new Error('CSP nonce missing');
   if (!view.webview.html.includes('plotly.min.js')) throw new Error('plotly missing');
@@ -250,8 +274,8 @@ try {
   }
   if (!(savedDb.dbInfo.transactionCount >= 1)) throw new Error('transactions not persisted');
 
-  view.dispose();
-  if (!disposed) throw new Error('view dispose failed');
+  panel.dispose();
+  if (!disposed) throw new Error('panel dispose failed');
   extension.deactivate();
   console.log(
     `host smoke ok: init rows=${init.payload.rows.length}, seed=${init.payload.dbInfo.merchantCount}, messages=${messages.length}`,

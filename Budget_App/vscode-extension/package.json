@@ -2,7 +2,7 @@
   "name": "budget-app-manager",
   "displayName": "Budget App Manager",
   "description": "Dashboard, monthly budget editor, AI bank-statement import and AI assistant for personal finances.",
-  "version": "0.9.0",
+  "version": "0.11.0",
   "publisher": "local",
   "license": "MIT",
   "private": true,
@@ -51,16 +51,11 @@
       }
     ],
     "menus": {
-      "view/title": [
+      "editor/title": [
         {
           "command": "budget.importBankStatement",
-          "when": "view == budgetApp.dashboardView",
+          "when": "activeWebviewPanelId == budgetApp.panel",
           "group": "navigation@1"
-        },
-        {
-          "command": "budget.openDashboard",
-          "when": "view == budgetApp.dashboardView",
-          "group": "navigation@2"
         }
       ],
       "commandPalette": [

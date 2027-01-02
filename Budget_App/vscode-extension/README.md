@@ -9,6 +9,9 @@ Plotly is bundled in `dist/media/plotly.min.js`.
 
 ## Features
 
+The Activity Bar icon opens the app in an editor tab and closes the sidebar. The sidebar that
+this README names below is the navigation column inside the tab.
+
 ### Dashboard
 - Animated top band: total wealth (investments included), liquidity and investments,
   savings-rate ring, changes against the previous month, one year ago and the record,

@@ -7,8 +7,26 @@ export type Page = 'dashboard' | 'data' | 'month' | 'chat';
 
 export const BUDGET_VIEW_ID = 'budgetApp.dashboardView';
 
+const BUDGET_PANEL_ID = 'budgetApp.panel';
+
+// Shown only if the sidebar stays open.
+const LAUNCHER_HTML = `<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'" />
+</head>
+<body>
+  <p><a href="command:budget.openDashboard">Apri la dashboard</a></p>
+</body>
+</html>`;
+
+/**
+ * The app runs in an editor tab. The Activity Bar view only launches it:
+ * VS Code has no event for the icon, but a click on it shows this view.
+ */
 export class BudgetView implements vscode.WebviewViewProvider, vscode.Disposable {
-  private view: vscode.WebviewView | null = null;
+  private panel: vscode.WebviewPanel | null = null;
   private ready = false;
   private pendingNavigation: Page | null = null;
   private readyResolve: (() => void) | null = null;
@@ -23,21 +41,71 @@ export class BudgetView implements vscode.WebviewViewProvider, vscode.Disposable
   ) {}
 
   resolveWebviewView(view: vscode.WebviewView): void {
-    this.resetForNewView(view);
-    view.webview.options = {
-      enableScripts: true,
-      localResourceRoots: [
-        vscode.Uri.joinPath(this.context.extensionUri, 'dist'),
-        vscode.Uri.joinPath(this.context.extensionUri, 'media'),
-      ],
-    };
-    view.webview.html = getHtml(view.webview, this.context.extensionUri);
-
-    this.service.attach((message) => {
-      void Promise.resolve(view.webview.postMessage(message)).catch(() => undefined);
+    view.webview.options = { enableCommandUris: ['budget.openDashboard'] };
+    view.webview.html = LAUNCHER_HTML;
+    view.onDidChangeVisibility(() => {
+      if (view.visible) void this.launch();
     });
+    void this.launch();
+  }
 
-    view.webview.onDidReceiveMessage(
+  whenReady(): Promise<void> {
+    return this.ready ? Promise.resolve() : this.readyPromise;
+  }
+
+  async reveal(page?: Page): Promise<void> {
+    this.open();
+    await Promise.race([
+      this.whenReady(),
+      new Promise<void>((resolve) => setTimeout(resolve, 5000)),
+    ]);
+    if (page) this.navigate(page);
+  }
+
+  navigate(page: Page): void {
+    if (this.panel && this.ready) {
+      this.post({ type: 'navigate', page });
+    } else {
+      this.pendingNavigation = page;
+    }
+  }
+
+  dispose(): void {
+    this.panel?.dispose();
+    this.reset();
+  }
+
+  /** Opens the tab and closes the sidebar, so the tab gets the full width. */
+  private async launch(): Promise<void> {
+    this.open();
+    await vscode.commands.executeCommand('workbench.action.closeSidebar');
+  }
+
+  private open(): void {
+    if (this.panel) {
+      this.panel.reveal();
+      return;
+    }
+    const panel = vscode.window.createWebviewPanel(
+      BUDGET_PANEL_ID,
+      'Budget App',
+      vscode.ViewColumn.Active,
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [
+          vscode.Uri.joinPath(this.context.extensionUri, 'dist'),
+          vscode.Uri.joinPath(this.context.extensionUri, 'media'),
+        ],
+      },
+    );
+    this.panel = panel;
+    panel.iconPath = vscode.Uri.joinPath(this.context.extensionUri, 'media', 'icon.png');
+    panel.webview.html = getHtml(panel.webview, this.context.extensionUri);
+
+    this.service.attach((message) => this.post(message));
+
+    panel.webview.onDidReceiveMessage(
       async (message: WebviewMessage) => {
         if (message.type === 'ready') this.ready = true;
         await this.service.handleMessage(message);
@@ -47,9 +115,7 @@ export class BudgetView implements vscode.WebviewViewProvider, vscode.Disposable
           if (this.pendingNavigation) {
             const page = this.pendingNavigation;
             this.pendingNavigation = null;
-            void Promise.resolve(view.webview.postMessage({ type: 'navigate', page })).catch(
-              () => undefined,
-            );
+            this.post({ type: 'navigate', page });
           }
         }
       },
@@ -57,65 +123,27 @@ export class BudgetView implements vscode.WebviewViewProvider, vscode.Disposable
       this.disposables,
     );
 
-    view.onDidDispose(
+    panel.onDidDispose(
       () => {
-        if (this.view !== view) return;
-        this.service.detach();
-        this.view = null;
-        this.ready = false;
-        this.clearDisposables();
+        if (this.panel === panel) this.reset();
       },
       null,
       this.disposables,
     );
   }
 
-  get current(): vscode.WebviewView | null {
-    return this.view;
+  private post(message: unknown): void {
+    void Promise.resolve(this.panel?.webview.postMessage(message)).catch(() => undefined);
   }
 
-  whenReady(): Promise<void> {
-    return this.ready ? Promise.resolve() : this.readyPromise;
-  }
-
-  async reveal(page?: Page): Promise<void> {
-    if (!this.view) {
-      await vscode.commands.executeCommand(`${BUDGET_VIEW_ID}.focus`);
-      await Promise.race([
-        this.whenReady(),
-        new Promise<void>((resolve) => setTimeout(resolve, 5000)),
-      ]);
-    }
-    if (page) this.navigate(page);
-  }
-
-  navigate(page: Page): void {
-    if (this.view && this.ready) {
-      void Promise.resolve(
-        this.view.webview.postMessage({ type: 'navigate', page }),
-      ).catch(() => undefined);
-    } else {
-      this.pendingNavigation = page;
-    }
-  }
-
-  dispose(): void {
+  private reset(): void {
     this.service.detach();
-    this.view = null;
-    this.clearDisposables();
-  }
-
-  private resetForNewView(view: vscode.WebviewView): void {
-    if (this.view && this.view !== view) this.clearDisposables();
-    this.view = view;
+    this.panel = null;
     this.ready = false;
     this.pendingNavigation = null;
     this.readyPromise = new Promise<void>((resolve) => {
       this.readyResolve = resolve;
     });
-  }
-
-  private clearDisposables(): void {
     for (const disposable of this.disposables) disposable.dispose();
     this.disposables.length = 0;
   }

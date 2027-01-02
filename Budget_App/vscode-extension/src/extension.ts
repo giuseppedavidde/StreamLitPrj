@@ -9,9 +9,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(output, service, view);
 
   context.subscriptions.push(
-    vscode.window.registerWebviewViewProvider(BUDGET_VIEW_ID, view, {
-      webviewOptions: { retainContextWhenHidden: true },
-    }),
+    vscode.window.registerWebviewViewProvider(BUDGET_VIEW_ID, view),
   );
 
   context.subscriptions.push(

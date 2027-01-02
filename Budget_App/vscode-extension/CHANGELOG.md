@@ -110,3 +110,8 @@
 - New card `🔎 Cosa è cambiato`: up to five short sentences about the selected month.
 - New money-flow (Sankey) chart in the card `🌊 Flusso del denaro`, for the selected month or the selected time window. The waterfall is the second tab.
 - New developer command `npm run preview`: the dashboard in a browser with synthetic data.
+
+## 0.11.0
+
+- The Activity Bar icon opens the app in an editor tab at full width and closes the sidebar.
+- The button to import a bank statement moved to the title bar of the tab.
