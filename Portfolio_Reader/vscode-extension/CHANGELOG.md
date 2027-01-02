@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- The Activity Bar icon opens the app in an editor tab at full width and closes the sidebar.
+- The button **Add Transaction** moved to the title bar of the tab.
+
 ## 0.5.0
 
 - The extension writes `Portfolio/local/summary.json` for the AI assistant of Budget App. Git ignores this file.

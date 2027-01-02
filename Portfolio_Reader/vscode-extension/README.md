@@ -17,10 +17,10 @@ Live portfolio across IBKR (Mexem), Bitpanda, eToro, Trade Republic and Flatex, 
 ```bash
 npm install
 npm run package
-code --install-extension ../portfolio-reader-0.5.0.vsix
+code --install-extension ../portfolio-reader-0.6.0.vsix
 ```
 
-Open the **Portfolio Reader** view in the activity bar. The extension looks for `My_Portfolio.csv` in the workspace folder and in `Portfolio_Reader/`. Use **Apri CSV** to select another file.
+Click the **Portfolio Reader** icon in the activity bar: the app opens in an editor tab at full width. The extension looks for `My_Portfolio.csv` in the workspace folder and in `Portfolio_Reader/`. Use **Apri CSV** to select another file.
 
 ## Brokers
 

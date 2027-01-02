@@ -10,9 +10,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(output, service, view);
 
   context.subscriptions.push(
-    vscode.window.registerWebviewViewProvider(PORTFOLIO_VIEW_ID, view, {
-      webviewOptions: { retainContextWhenHidden: true },
-    }),
+    vscode.window.registerWebviewViewProvider(PORTFOLIO_VIEW_ID, view),
   );
 
   const commands: Array<[string, Page]> = [
