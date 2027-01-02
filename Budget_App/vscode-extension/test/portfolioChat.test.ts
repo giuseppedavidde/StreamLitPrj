@@ -54,6 +54,12 @@ describe('chat with the portfolio', () => {
     expect((await chat(true, summary)).system).toContain('<portfolio_data>');
   });
 
+  // The Claude safeguards refuse a prompt that asks for the reasoning of the model.
+  it('does not ask the model to write its reasoning', async () => {
+    const { system } = await chat(true, summary);
+    expect(system).not.toMatch(/thinking|ragionamento/i);
+  });
+
   it('does not read the summary when the setting is off', async () => {
     const result = await chat(false, summary);
     expect(result.system).not.toContain('PORTAFOGLIO INVESTIMENTI');

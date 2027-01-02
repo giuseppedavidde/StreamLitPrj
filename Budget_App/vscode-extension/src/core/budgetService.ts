@@ -653,15 +653,6 @@ export class BudgetService {
                             Analizza i seguenti dati di budget personale (ultimi ${rows.length} mesi).
                             Rispondi in italiano. Sii conciso e diretto. Usa markdown per tabelle o grassetto.
 
-                            ISTRUZIONE IMPORTANTE:
-                            Prima di dare la risposta finale, scrivi un blocco riga per riga indicando cosa stai analizzando, iniziando con 'Thinking:'.
-                            Esempio:
-                            Thinking: Analizzo le entrate degli ultimi 3 mesi...
-                            Thinking: Controllo le spese straordinarie...
-                            Thinking: Calcolo la media del risparmio...
-
-                            [RISPOSTA FINALE QUI]
-
                             DATI CSV:
                             ${csv}${portfolio ? `\n\n${portfolio}` : ''}
                             `;
